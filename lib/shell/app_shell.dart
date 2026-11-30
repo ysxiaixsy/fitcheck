@@ -13,6 +13,7 @@ import '../wardrobe/add_item_screen.dart';
 import '../wardrobe/firestore_wardrobe_repository.dart';
 import '../wardrobe/wardrobe_repository.dart';
 import '../wardrobe/wardrobe_store.dart';
+import '../wardrobe/wardrobe_view.dart';
 import '../fragrance/fragrance_repository.dart';
 import '../fragrance/firestore_fragrance_repository.dart';
 import '../fragrance/fragrance_store.dart';
@@ -50,6 +51,7 @@ class _AppShellState extends State<AppShell> {
   late final FragranceStore _fragrances;
   late final WeatherStore _weather;
   late final WeatherService _weatherService;
+  final _wardrobeView = WardrobeView();
   @override
   void initState() {
     super.initState();
@@ -83,6 +85,7 @@ class _AppShellState extends State<AppShell> {
     _weather.removeListener(_refresh);
     _weather.dispose();
     _weatherService.close();
+    _wardrobeView.dispose();
     super.dispose();
   }
 
@@ -95,7 +98,13 @@ class _AppShellState extends State<AppShell> {
     ),
   );
   int _index = 0;
-  String _filter = 'All';
+
+  /// Opens the Wardrobe showing only items that need washing.
+  void showWardrobeToWash() {
+    _wardrobeView.showToWash();
+    setState(() => _index = 1);
+  }
+
   Future<void> _account() => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -125,10 +134,10 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
       WardrobeScreen(
-        filter: _filter,
+        view: _wardrobeView,
+        preferences: widget.preferences,
         store: _store,
         onAdd: _addItem,
-        onFilterChanged: (value) => setState(() => _filter = value),
         fragrances: _fragrances,
         onAddFragrance: _addFragrance,
       ),

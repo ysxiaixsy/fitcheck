@@ -1,12 +1,12 @@
 const { before, after, test } = require('node:test');
 const fs = require('node:fs');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, getDoc, updateDoc } = require('firebase/firestore');
+const { doc, setDoc, getDoc, updateDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
 let env;
 const item = {
   name:'Navy polo', colorName:'Navy blue', category:'top', formality:'smartCasual',
   occasionIds:['school'], tracksLaundry:true, washAfterWears:2, wearsSinceWash:0,
-  lastWorn:null, photoUrl:null,
+  lastWorn:null, photoUrl:null, createdAt:serverTimestamp(),
 };
 before(async()=>{
   env = await initializeTestEnvironment({
@@ -34,6 +34,20 @@ test('clothing writes reject missing, invalid, and unrelated fields',async()=>{
     {...item,washAfterWears:4}, {...item,wearsSinceWash:-1}, {...item,occasionIds:[]},
     {...item,arbitraryField:true}, {name:'Incomplete'},
   ]) await assertFails(setDoc(doc(alice,'users/alice/clothes/invalid'),invalid));
+});
+test('clothing createdAt is the server time on create and never changes',async()=>{
+  const alice = env.authenticatedContext('alice').firestore();
+  const {createdAt, ...legacy} = item;
+  await assertFails(setDoc(doc(alice,'users/alice/clothes/undated'),legacy));
+  await assertFails(setDoc(doc(alice,'users/alice/clothes/client'),{...item,createdAt:Timestamp.fromMillis(0)}));
+  await assertSucceeds(setDoc(doc(alice,'users/alice/clothes/dated'),item));
+  await assertSucceeds(updateDoc(doc(alice,'users/alice/clothes/dated'),{wearsSinceWash:1}));
+  await assertFails(updateDoc(doc(alice,'users/alice/clothes/dated'),{createdAt:Timestamp.fromMillis(0)}));
+  await env.withSecurityRulesDisabled(async context=>{
+    await setDoc(doc(context.firestore(),'users/alice/clothes/legacy'),legacy);
+  });
+  await assertSucceeds(updateDoc(doc(alice,'users/alice/clothes/legacy'),{wearsSinceWash:1}));
+  await assertFails(updateDoc(doc(alice,'users/alice/clothes/legacy'),{createdAt:serverTimestamp()}));
 });
 test('occasions are owner scoped and validated',async()=>{
   const alice = env.authenticatedContext('alice').firestore();

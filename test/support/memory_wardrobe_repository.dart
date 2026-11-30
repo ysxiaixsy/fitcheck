@@ -38,6 +38,7 @@ class MemoryWardrobeRepository implements WardrobeRepository {
         occasionIds: draft.occasionIds,
         tracksLaundry: draft.tracksLaundry,
         washAfterWears: draft.washAfterWears,
+        createdAt: DateTime.now(),
       ),
     );
     _items.add([...items]);

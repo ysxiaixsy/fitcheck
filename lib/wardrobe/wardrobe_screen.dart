@@ -2,25 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../theme/fitcheck_theme.dart';
 import '../widgets/common.dart';
+import '../settings/app_preferences.dart';
 import 'add_item_screen.dart';
 import 'wardrobe_models.dart';
 import 'wardrobe_repository.dart';
 import 'wardrobe_store.dart';
+import 'wardrobe_view.dart';
 import '../fragrance/fragrance_store.dart';
 import '../fragrance/fragrance_collection.dart';
 
 class WardrobeScreen extends StatefulWidget {
   const WardrobeScreen({
     super.key,
-    required this.filter,
-    required this.onFilterChanged,
+    required this.view,
+    required this.preferences,
     required this.store,
     required this.onAdd,
     this.fragrances,
     this.onAddFragrance,
   });
-  final String filter;
-  final ValueChanged<String> onFilterChanged;
+  final WardrobeView view;
+  final AppPreferences preferences;
   final WardrobeStore store;
   final VoidCallback onAdd;
   final FragranceStore? fragrances;
@@ -30,23 +32,115 @@ class WardrobeScreen extends StatefulWidget {
 }
 
 class _WardrobeScreenState extends State<WardrobeScreen> {
-  String _query = '';
+  late final _search = TextEditingController(text: widget.view.query);
+
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    widget.view.addListener(_syncSearch);
+  }
+
+  @override
+  void didUpdateWidget(covariant WardrobeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view != widget.view) {
+      oldWidget.view.removeListener(_syncSearch);
+      widget.view.addListener(_syncSearch);
+      _syncSearch();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.view.removeListener(_syncSearch);
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Keeps the field in step when another screen changes the search.
+  void _syncSearch() {
+    if (_search.text != widget.view.query) _search.text = widget.view.query;
+  }
+
+  /// The saved sort, limited to the options the current list offers.
+  WardrobeSort get _sort {
+    final saved = widget.preferences.wardrobeSort;
+    return widget.view.showsScents && !WardrobeSort.scentOptions.contains(saved)
+        ? WardrobeSort.recentlyAdded
+        : saved;
+  }
+
+  Future<void> _openSortFilter() async {
+    final view = widget.view, initialSort = _sort;
+    final result = await showModalBottomSheet<(WardrobeSort, WardrobeFilter)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _SortFilterSheet(
+        scents: view.showsScents,
+        sort: initialSort,
+        filter: view.filter,
+        occasions: widget.store.occasions,
+        count: (filter) => view.showsScents
+            ? (widget.fragrances?.items ?? const [])
+                  .where((item) => fragranceMatches(item, view.query))
+                  .length
+            : view
+                  .visibleClothes(
+                    widget.store.items,
+                    initialSort,
+                    filter: filter,
+                  )
+                  .length,
+      ),
+    );
+    if (result == null || !mounted) return;
+    final (sort, filter) = result;
+    view.setFilter(filter);
+    if (sort != initialSort) await widget.preferences.setWardrobeSort(sort);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.view, widget.preferences]),
+    builder: (context, _) => _buildScreen(context),
+  );
+
+  Widget _buildScreen(BuildContext context) {
     final c = FitCheckColors.of(context), text = Theme.of(context).textTheme;
-    final items = widget.store.items
-        .where(
-          (item) =>
-              (widget.filter == 'All' ||
-                  widget.filter == item.category.plural) &&
-              '${item.name} ${item.colorName}'.toLowerCase().contains(
-                _query.trim().toLowerCase(),
-              ),
-        )
-        .toList();
+    final view = widget.view;
+    final items = view.visibleClothes(widget.store.items, _sort);
     final toWash = widget.store.items
         .where((item) => item.laundryStatus == LaundryStatus.toWash)
         .length;
+    final filterCount = view.activeFilterCount;
+    final searchField = TextField(
+      controller: _search,
+      decoration: InputDecoration(
+        labelText: 'Search your wardrobe',
+        prefixIcon: Padding(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: AppSvg('search', color: c.secondary),
+        ),
+      ),
+      onChanged: view.setQuery,
+    );
+    final sortFilterButton = Semantics(
+      button: true,
+      label: filterCount == 0
+          ? 'Sort & filter'
+          : 'Sort & filter, $filterCount ${filterCount == 1 ? 'filter' : 'filters'} on',
+      onTap: _openSortFilter,
+      excludeSemantics: true,
+      child: OutlinedButton.icon(
+        key: const Key('wardrobe-sort-filter'),
+        onPressed: _openSortFilter,
+        icon: Icon(Icons.tune, size: AppSize.iconMedium, color: c.primary),
+        label: Text(
+          filterCount == 0 ? 'Sort & filter' : 'Sort & filter · $filterCount',
+        ),
+      ),
+    );
     return Stack(
       children: [
         Column(
@@ -57,21 +151,21 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
               child: Row(
                 children: [
-                  for (final value in [
-                    'All',
-                    'Tops',
-                    'Bottoms',
-                    'Shoes',
-                    'Scents',
-                  ])
+                  for (final value in WardrobeView.categories)
                     Padding(
                       padding: const EdgeInsets.only(right: AppSpace.sm),
                       child: AppChoice(
                         label: value,
-                        selected: widget.filter == value,
-                        onPressed: () => widget.onFilterChanged(value),
+                        selected: view.category == value,
+                        onPressed: () => view.setCategory(value),
                       ),
                     ),
+                  AppChoice(
+                    key: const Key('wardrobe-to-wash'),
+                    label: LaundryStatus.toWash.label,
+                    selected: view.toWashOn && !view.showsScents,
+                    onPressed: view.toggleToWash,
+                  ),
                 ],
               ),
             ),
@@ -82,20 +176,31 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 AppSpace.lg,
                 0,
               ),
-              child: TextField(
-                decoration: InputDecoration(
-                  labelText: 'Search your wardrobe',
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    child: AppSvg('search', color: c.secondary),
-                  ),
-                ),
-                onChanged: (value) => setState(() => _query = value),
+              child: LayoutBuilder(
+                // The field and button share a row only when both fit.
+                builder: (context, constraints) =>
+                    MediaQuery.textScalerOf(context).scale(16) > 24 ||
+                        constraints.maxWidth < 480
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          searchField,
+                          const SizedBox(height: AppSpace.sm),
+                          sortFilterButton,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: searchField),
+                          const SizedBox(width: AppSpace.sm),
+                          sortFilterButton,
+                        ],
+                      ),
               ),
             ),
             const SizedBox(height: AppSpace.sm),
             Expanded(
-              child: widget.filter == 'Scents' && widget.fragrances != null
+              child: view.showsScents && widget.fragrances != null
                   ? ListenableBuilder(
                       listenable: widget.fragrances!,
                       builder: (context, _) {
@@ -119,10 +224,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                             ),
                           );
                         }
+                        // Fragrances have no added date, so both of their
+                        // sorts keep the repository's name order.
                         return FragranceCollection(
                           items: fragrances.items,
                           repository: fragrances.repository,
-                          query: _query,
+                          query: view.query,
                           onAdd: widget.onAddFragrance ?? () {},
                         );
                       },
@@ -151,24 +258,41 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                             style: text.bodySmall?.copyWith(color: c.secondary),
                           ),
                           const SizedBox(height: AppSpace.md),
-                          if (items.isEmpty)
+                          if (items.isEmpty && !view.filter.isEmpty)
                             SurfaceCard(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    widget.filter == 'Scents'
+                                    'No items match these filters.',
+                                    style: text.bodyMedium,
+                                  ),
+                                  const SizedBox(height: AppSpace.sm),
+                                  TextButton(
+                                    onPressed: view.clearFilter,
+                                    child: const Text('Clear all'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (items.isEmpty)
+                            SurfaceCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    view.showsScents
                                         ? 'Your fragrances'
-                                        : _query.isEmpty
+                                        : view.query.isEmpty
                                         ? 'Your clothes'
                                         : 'No matching clothes',
                                     style: text.titleLarge,
                                   ),
                                   const SizedBox(height: AppSpace.sm),
                                   Text(
-                                    widget.filter == 'Scents'
+                                    view.showsScents
                                         ? 'No fragrances added yet.'
-                                        : _query.isNotEmpty
+                                        : view.query.isNotEmpty
                                         ? 'Try another name or color.'
                                         : 'Add your first top, bottom, or pair of shoes.',
                                     style: text.bodyMedium?.copyWith(
@@ -223,7 +347,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
           ],
         ),
-        if (widget.filter != 'Scents')
+        if (!view.showsScents)
           Positioned(
             right: AppSpace.lg,
             bottom: AppSpace.lg,
@@ -422,6 +546,251 @@ class _ItemSheetState extends State<_ItemSheet> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Returns the chosen sort and filter, or null when dismissed. The list
+/// changes only when the user taps Show.
+class _SortFilterSheet extends StatefulWidget {
+  const _SortFilterSheet({
+    required this.scents,
+    required this.sort,
+    required this.filter,
+    required this.occasions,
+    required this.count,
+  });
+  final bool scents;
+  final WardrobeSort sort;
+  final WardrobeFilter filter;
+  final List<Occasion> occasions;
+
+  /// The number of items the list would show with this filter.
+  final int Function(WardrobeFilter filter) count;
+
+  @override
+  State<_SortFilterSheet> createState() => _SortFilterSheetState();
+}
+
+class _SortFilterSheetState extends State<_SortFilterSheet> {
+  late WardrobeSort _sort = widget.sort;
+  late WardrobeFilter _filter = widget.filter;
+
+  static Set<T> _toggle<T>(Set<T> values, T value) => values.contains(value)
+      ? ({...values}..remove(value))
+      : {...values, value};
+
+  Widget _section(String label, List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: AppSpace.lg),
+      Semantics(
+        header: true,
+        child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+      ),
+      const SizedBox(height: AppSpace.sm),
+      ...children,
+    ],
+  );
+
+  Widget _chips<T>(
+    Iterable<T> values,
+    String Function(T value) label,
+    Set<T> selected,
+    WardrobeFilter Function(Set<T> values) update,
+  ) => Wrap(
+    spacing: AppSpace.sm,
+    runSpacing: AppSpace.sm,
+    children: [
+      for (final value in values)
+        AppChoice(
+          label: label(value),
+          selected: selected.contains(value),
+          onPressed: () =>
+              setState(() => _filter = update(_toggle(selected, value))),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FitCheckColors.of(context), text = Theme.of(context).textTheme;
+    final count = widget.count(_filter);
+    final sorts = widget.scents
+        ? WardrobeSort.scentOptions
+        : WardrobeSort.values;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .9,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.sm,
+            AppSpace.lg,
+            AppSpace.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: AppSize.illustration,
+                  height: AppSpace.xs,
+                  decoration: BoxDecoration(
+                    color: c.borderStrong,
+                    borderRadius: BorderRadius.circular(AppSpace.xxs),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('Sort & filter', style: text.titleLarge),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close sort and filter',
+                    onPressed: () => Navigator.pop(context),
+                    icon: AppSvg('close', color: c.primary),
+                  ),
+                ],
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _section('Sort', [
+                        for (final sort in sorts) ...[
+                          _SortOption(
+                            sort: sort,
+                            selected: sort == _sort,
+                            onPressed: () => setState(() => _sort = sort),
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                        ],
+                      ]),
+                      if (!widget.scents) ...[
+                        _section('Laundry', [
+                          _chips(
+                            LaundryStatus.values,
+                            (value) => value.label,
+                            _filter.laundry,
+                            (values) => _filter.copyWith(laundry: values),
+                          ),
+                        ]),
+                        _section('Occasion', [
+                          _chips(
+                            widget.occasions.map((value) => value.id),
+                            (id) => widget.occasions
+                                .firstWhere((value) => value.id == id)
+                                .name,
+                            _filter.occasionIds,
+                            (values) => _filter.copyWith(occasionIds: values),
+                          ),
+                        ]),
+                        _section('Formality', [
+                          _chips(
+                            Formality.values,
+                            (value) => value.label,
+                            _filter.formality,
+                            (values) => _filter.copyWith(formality: values),
+                          ),
+                        ]),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.lg),
+              FilledButton(
+                key: const Key('wardrobe-show-results'),
+                onPressed: () => Navigator.pop(context, (_sort, _filter)),
+                child: Text('Show $count ${count == 1 ? 'item' : 'items'}'),
+              ),
+              if (!widget.scents) ...[
+                const SizedBox(height: AppSpace.xs),
+                TextButton(
+                  onPressed: _filter.isEmpty
+                      ? null
+                      : () => setState(() => _filter = const WardrobeFilter()),
+                  child: const Text('Clear all'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A single-choice row: border and check mark when selected.
+class _SortOption extends StatelessWidget {
+  const _SortOption({
+    required this.sort,
+    required this.selected,
+    required this.onPressed,
+  });
+  final WardrobeSort sort;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FitCheckColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: 'Sort: ${sort.label}',
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? c.accentSubtle : c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(
+            color: selected ? c.accent : c.border,
+            width: selected ? AppSize.focus : AppSize.stroke,
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey('wardrobe-sort-${sort.name}'),
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSize.touch),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.sm,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      sort.label,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    AppSvg('outfit_selected_check', color: c.accent),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
