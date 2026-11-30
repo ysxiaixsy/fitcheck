@@ -148,6 +148,30 @@ void main() {
     }
   });
 
+  testWidgets('a save confirmation does not cover the navigation bar', (
+    tester,
+  ) async {
+    await pumpApp(tester, signedIn: true);
+    await tester.tap(find.text('Add clothes'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('item-name')), 'Navy polo');
+    await tester.enterText(find.byKey(const Key('item-color')), 'Navy blue');
+    await tester.tap(find.byKey(const Key('save-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('Navy polo added.'), findsOneWidget);
+    final snackBar = tester.getRect(find.byType(SnackBar));
+    final nav = tester.getRect(find.byKey(const Key('nav-wardrobe')));
+    expect(snackBar.bottom, lessThanOrEqualTo(nav.top));
+    // The tab is tappable while the snackbar is still showing.
+    await tester.tap(find.byKey(const Key('nav-wardrobe')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screen-title')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('screen-title'))).data,
+      'Wardrobe',
+    );
+  });
+
   testWidgets(
     'sign-out closes an open item form before another account can use it',
     (tester) async {

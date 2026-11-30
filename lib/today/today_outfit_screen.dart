@@ -606,6 +606,10 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
           ..._fixedNotices(plan),
           OutfitCard(
             outfit: outfit,
+            planLine: plan == null
+                ? null
+                : '${occasionName(widget.wardrobe.occasions, plan.occasionId)}'
+                      ' · ${plan.period.label}',
             busy: _busy,
             worn: worn,
             error: _actionError,

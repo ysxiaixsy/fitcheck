@@ -10,6 +10,7 @@ import '../outfits/firestore_outfit_repository.dart';
 import '../wardrobe/wardrobe_screen.dart';
 import '../planner/firestore_plan_repository.dart';
 import '../planner/plan_repository.dart';
+import '../planner/plan_schedule.dart';
 import '../planner/plan_store.dart';
 import '../planner/planner_screen.dart';
 import '../wardrobe/add_item_screen.dart';
@@ -132,6 +133,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final c = FitCheckColors.of(context);
     final text = Theme.of(context).textTheme;
+    final today = dateOnly(DateTime.now());
     final pages = [
       TodayOutfitScreen(
         wardrobe: _store,
@@ -146,8 +148,7 @@ class _AppShellState extends State<AppShell> {
           onAdd: _addFragrance,
           plannedFragranceId: plan?.fragranceId,
         ),
-        // TODO(phase5): open the Wardrobe with the To wash filter on.
-        onViewToWash: () => setState(() => _index = 1),
+        onViewToWash: showWardrobeToWash,
       ),
       WardrobeScreen(
         view: _wardrobeView,
@@ -156,6 +157,7 @@ class _AppShellState extends State<AppShell> {
         onAdd: _addItem,
         fragrances: _fragrances,
         onAddFragrance: _addFragrance,
+        savedFor: heldDates(_plans.reservationsFrom(today), today),
       ),
       PlannerScreen(plans: _plans, wardrobe: _store, fragrances: _fragrances),
     ];
@@ -221,83 +223,83 @@ class _AppShellState extends State<AppShell> {
                 Expanded(
                   child: IndexedStack(index: _index, children: pages),
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    border: Border(top: BorderSide(color: c.border)),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpace.sm,
-                        AppSpace.sm,
-                        AppSpace.sm,
-                        AppSpace.sm,
-                      ),
-                      child: Row(
-                        children: List.generate(labels.length, (i) {
-                          final selected = _index == i;
-                          return Expanded(
-                            child: Semantics(
-                              selected: selected,
-                              button: true,
-                              label: labels[i],
-                              child: ExcludeSemantics(
-                                child: InkWell(
-                                  key: Key('nav-${labels[i].toLowerCase()}'),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.lg,
-                                  ),
-                                  onTap: () => setState(() => _index = i),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: AppSpace.xs,
+              ],
+            ),
+          ),
+        ),
+      ),
+      // In the Scaffold's slot, floating snackbars appear above the nav bar
+      // instead of covering it.
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: AppSize.contentWidth),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.sm,
+                  AppSpace.sm,
+                  AppSpace.sm,
+                  AppSpace.sm,
+                ),
+                child: Row(
+                  children: List.generate(labels.length, (i) {
+                    final selected = _index == i;
+                    return Expanded(
+                      child: Semantics(
+                        selected: selected,
+                        button: true,
+                        label: labels[i],
+                        child: ExcludeSemantics(
+                          child: InkWell(
+                            key: Key('nav-${labels[i].toLowerCase()}'),
+                            borderRadius: BorderRadius.circular(AppRadius.lg),
+                            onTap: () => setState(() => _index = i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppSpace.xs,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: AppSize.navPillWidth,
+                                    height: AppSize.navPillHeight,
+                                    decoration: BoxDecoration(
+                                      color: selected ? c.accentSubtle : null,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.full,
+                                      ),
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: AppSize.navPillWidth,
-                                          height: AppSize.navPillHeight,
-                                          decoration: BoxDecoration(
-                                            color: selected
-                                                ? c.accentSubtle
-                                                : null,
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.full,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: AppSvg(
-                                            icons[i],
-                                            color: selected
-                                                ? c.primary
-                                                : c.secondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSpace.xs),
-                                        Text(
-                                          labels[i],
-                                          style: text.labelSmall?.copyWith(
-                                            color: selected
-                                                ? c.primary
-                                                : c.secondary,
-                                          ),
-                                        ),
-                                      ],
+                                    alignment: Alignment.center,
+                                    child: AppSvg(
+                                      icons[i],
+                                      color: selected ? c.primary : c.secondary,
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(height: AppSpace.xs),
+                                  Text(
+                                    labels[i],
+                                    style: text.labelSmall?.copyWith(
+                                      color: selected ? c.primary : c.secondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          );
-                        }),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  }),
                 ),
-              ],
+              ),
             ),
           ),
         ),

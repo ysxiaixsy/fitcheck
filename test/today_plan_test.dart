@@ -232,6 +232,7 @@ void main() {
     );
     await harness.pump(tester, DateTime(2026, 10, 11, 9));
     expect(find.text('Morning · Work'), findsOneWidget);
+    expect(find.text('Work · Morning'), findsOneWidget);
     expect(find.text('Evening · Date'), findsOneWidget);
     expect(
       find.text('For your Work plan this morning with matching casual pieces.'),

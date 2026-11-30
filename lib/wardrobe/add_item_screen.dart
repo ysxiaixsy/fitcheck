@@ -135,7 +135,19 @@ class _AddItemScreenState extends State<AddItemScreen> {
         photo: _photo,
         mimeType: _mime,
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        final navigator = Navigator.of(context);
+        final store = widget.store;
+        showSaved(
+          context,
+          '${_name.text.trim()} added.',
+          actionLabel: 'Add another',
+          onAction: () => navigator.push<void>(
+            MaterialPageRoute(builder: (_) => AddItemScreen(store: store)),
+          ),
+        );
+        navigator.pop();
+      }
     } on WardrobeFailure catch (error) {
       _showError(error.message);
     } catch (_) {
