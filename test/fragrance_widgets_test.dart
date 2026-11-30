@@ -141,6 +141,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.picks.values.single.fragranceId, 'cool');
       expect(find.text('Evening amber'), findsOneWidget);
+      expect(find.text('Fragrance changed to Evening amber.'), findsOneWidget);
       await repository.delete('cool');
       await tester.pumpAndSettle();
       expect(find.text('Fresh morning'), findsOneWidget);

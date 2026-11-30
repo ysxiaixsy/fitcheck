@@ -163,6 +163,7 @@ void main() {
     expect(repository.saved?.humidityBand, HumidityBand.humid);
     expect(repository.saved?.scentNotes, isNull);
     expect(find.text('Open form'), findsOneWidget);
+    expect(find.text('Citrus morning added.'), findsOneWidget);
   });
 
   testWidgets(
@@ -185,6 +186,7 @@ void main() {
       expect(repository.saved?.temperatureBand, TemperatureBand.mild);
       expect(repository.saved?.humidityBand, HumidityBand.balanced);
       expect(repository.saved?.photoUrl, original.photoUrl);
+      expect(find.text('Citrus evening updated.'), findsOneWidget);
     },
   );
 

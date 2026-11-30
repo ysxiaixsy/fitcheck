@@ -53,7 +53,7 @@ class _PlannerScreenState extends State<PlannerScreen> {
 
   Future<void> _openSheet({Plan? plan}) async {
     setState(() => _error = null);
-    await showPlanSheet(
+    final saved = await showPlanSheet(
       context,
       plans: widget.plans,
       wardrobe: widget.wardrobe,
@@ -62,6 +62,25 @@ class _PlannerScreenState extends State<PlannerScreen> {
       today: _today,
       plan: plan,
     );
+    if (saved == null || !mounted) return;
+    showSaved(
+      context,
+      saved.isNew ? planSavedMessage(saved.draft) : 'Plan updated.',
+    );
+  }
+
+  Future<void> _undo(Plan plan) async {
+    try {
+      await widget.plans.restore(plan);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Couldn’t bring back your plan. Check your connection and try '
+              'again.',
+        );
+      }
+    }
   }
 
   Future<void> _delete(Plan plan) async {
@@ -107,6 +126,16 @@ class _PlannerScreenState extends State<PlannerScreen> {
         await widget.plans.skipDate(plan.id, day);
       } else {
         await widget.plans.delete(plan.id);
+      }
+      if (mounted) {
+        showSaved(
+          context,
+          choice == _DeleteChoice.onlyThisDay
+              ? '${shortDate(day)} removed from this plan.'
+              : 'Plan deleted.',
+          actionLabel: 'Undo',
+          onAction: () => _undo(plan),
+        );
       }
     } on PlanFailure catch (error) {
       if (mounted) setState(() => _error = error.message);

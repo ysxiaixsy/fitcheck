@@ -82,6 +82,18 @@ String planRule(PlanDraft plan) {
   }
 }
 
+/// The confirmation after saving a new plan: "Plan saved for Sun, Oct 11.",
+/// "Plan saved for Oct 9 – Oct 11.", or "Plan saved. Repeats every Sunday."
+String planSavedMessage(PlanDraft plan) {
+  if (plan.repeat == PlanRepeat.weekly) {
+    final days = repeatDays(plan.weekdays);
+    return 'Plan saved. Repeats ${days[0].toLowerCase()}${days.substring(1)}.';
+  }
+  return plan.startDate == plan.endDate
+      ? 'Plan saved for ${shortDate(plan.startDate)}.'
+      : 'Plan saved for ${planRule(plan)}.';
+}
+
 /// "a top", "a bottom", "shoes", "a fragrance"
 String slotNoun(ClothingCategory? category) => switch (category) {
   ClothingCategory.top => 'top',

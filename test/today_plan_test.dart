@@ -248,6 +248,35 @@ void main() {
     await tester.tap(find.text('Wear this'));
     await tester.pumpAndSettle();
     expect(harness.outfits.records.keys, ['2026-10-11_evening']);
+    expect(find.text('Outfit logged. 3 items marked worn.'), findsOneWidget);
+  });
+
+  testWidgets('changing one item and Swap all confirm the change', (
+    tester,
+  ) async {
+    final henley = piece('henley', 'Gray henley', ClothingCategory.top);
+    final shirt = piece('shirt', 'Blue shirt', ClothingCategory.top);
+    final jeans = piece('jeans', 'Dark jeans', ClothingCategory.bottom);
+    final harness = Harness(
+      items: [tee, henley, shirt, chinos, jeans, sneakers, loafers],
+    );
+    await harness.pump(tester, DateTime(2026, 10, 5, 8));
+    final top = find.byKey(const ValueKey('outfit-item-henley'));
+    final shown = top.evaluate().isNotEmpty ? 'henley' : 'tee';
+    final other = shown == 'henley' ? 'shirt' : 'henley';
+    await tester.tap(find.byKey(ValueKey('outfit-item-$shown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('swap-option-$other')));
+    await tester.pump();
+    await tester.tap(find.text('Use this top'));
+    await tester.pumpAndSettle();
+    final name = other == 'henley' ? 'Gray henley' : 'Blue shirt';
+    expect(find.text('Top changed to $name.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Swap all'));
+    await tester.tap(find.text('Swap all'));
+    await tester.pumpAndSettle();
+    expect(find.text('New outfit picked.'), findsOneWidget);
   });
 
   testWidgets('a planned item that needs washing on the day is replaced with '

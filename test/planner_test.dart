@@ -185,6 +185,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('save-plan')));
 
     expect(find.text('New plan'), findsNothing);
+    expect(find.text('Plan saved. Repeats every Sunday.'), findsOneWidget);
     final saved = harness.planRepository.plans.values.single;
     expect(saved.repeat, PlanRepeat.weekly);
     expect(saved.weekdays, [DateTime.sunday]);
@@ -252,6 +253,7 @@ void main() {
     await tapVisible(tester, find.text('Evening').last);
     await tapVisible(tester, find.byKey(const Key('save-plan')));
     expect(harness.planRepository.plans, hasLength(2));
+    expect(find.text('Plan saved for Sun, Oct 11.'), findsOneWidget);
     expect(find.text('Church · Morning'), findsOneWidget);
     expect(find.text('Church · Evening'), findsOneWidget);
   });
@@ -324,6 +326,7 @@ void main() {
     expect(plan.period, PlanPeriod.evening);
     expect(plan.shoesId, isNull);
     expect(find.text('Church · Evening'), findsOneWidget);
+    expect(find.text('Plan updated.'), findsOneWidget);
   });
 
   testWidgets('deleting one day of a repeating plan keeps the other days', (
@@ -347,6 +350,11 @@ void main() {
     expect(find.text('No plan for this day.'), findsOneWidget);
     expect(dotOn(10, 11), findsNothing);
     expect(dotOn(10, 18), findsOneWidget);
+    expect(find.text('Sun, Oct 11 removed from this plan.'), findsOneWidget);
+    await tapVisible(tester, find.text('Undo'));
+    expect(dotOn(10, 11), findsOneWidget);
+    expect(find.text('Church · All day'), findsOneWidget);
+    expect(harness.planRepository.plans['church-plan']!.skipDates, isEmpty);
 
     await selectDay(tester, DateTime(2026, 10, 18));
     await tapVisible(
@@ -355,6 +363,7 @@ void main() {
     );
     await tapVisible(tester, find.byKey(const Key('delete-every-day')));
     expect(harness.planRepository.plans, isEmpty);
+    expect(find.text('Plan deleted.'), findsOneWidget);
     expect(dotOn(10, 25), findsNothing);
   });
 
@@ -368,6 +377,10 @@ void main() {
     );
     expect(find.text('Delete this plan?'), findsNothing);
     expect(harness.planRepository.plans, isEmpty);
+    expect(find.text('Plan deleted.'), findsOneWidget);
+    await tapVisible(tester, find.text('Undo'));
+    expect(harness.planRepository.plans.keys, ['church-plan']);
+    expect(find.text('Church · All day'), findsOneWidget);
   });
 
   testWidgets('the plan card reads items from the wardrobe and warns before '

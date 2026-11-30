@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/fitcheck_theme.dart';
@@ -118,6 +120,77 @@ class InlineNotice extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Confirms a successful save, change, or delete with a floating snackbar
+/// (4 seconds) and announces it to screen readers. Errors stay inline on the
+/// page instead ("Status in place"). The optional action is a 48 px tall
+/// text button that also closes the snackbar.
+void showSaved(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final c = FitCheckColors.of(context);
+  final text = Theme.of(context).textTheme;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        backgroundColor: c.primary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.xs,
+          AppSpace.xs,
+          AppSpace.xs,
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSize.touch),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  message,
+                  style: text.bodyMedium?.copyWith(color: c.canvas),
+                ),
+              ),
+              if (actionLabel != null)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.canvas,
+                    minimumSize: const Size(AppSize.touch, AppSize.touch),
+                    textStyle: text.labelLarge,
+                  ),
+                  onPressed: () {
+                    messenger.hideCurrentSnackBar(
+                      reason: SnackBarClosedReason.action,
+                    );
+                    onAction?.call();
+                  },
+                  child: Text(actionLabel),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  // The snackbar is a live region, which iOS and macOS do not announce.
+  if (defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS) {
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
     );
   }
 }

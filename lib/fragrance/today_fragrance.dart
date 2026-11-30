@@ -307,7 +307,10 @@ class _ChangeFragranceSheetState extends State<ChangeFragranceSheet> {
     });
     try {
       await widget.fragrances.choose(fragrance);
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        showSaved(context, 'Fragrance changed to ${fragrance.name}.');
+        Navigator.pop(context);
+      }
     } on FragranceFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

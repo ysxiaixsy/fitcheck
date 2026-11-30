@@ -246,8 +246,9 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     return _pick();
   }
 
-  Future<void> _save(OutfitSuggestion outfit) async {
-    if (_busy) return;
+  /// Saves [outfit] as this record's pick; true when it was saved.
+  Future<bool> _save(OutfitSuggestion outfit) async {
+    if (_busy) return false;
     final period = _watchedPeriod;
     setState(() {
       _busy = true;
@@ -263,6 +264,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
           () => _saved = SavedOutfit.fromSuggestion(outfit, period: period),
         );
       }
+      return true;
     } on OutfitFailure catch (error) {
       if (mounted) setState(() => _actionError = error.message);
     } catch (_) {
@@ -280,6 +282,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         });
       }
     }
+    return false;
   }
 
   Future<void> _wear(OutfitSuggestion outfit) async {
@@ -320,6 +323,12 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
           ),
         );
       }
+      if (mounted) {
+        showSaved(
+          context,
+          'Outfit logged. ${outfit.pieces.length} items marked worn.',
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -351,7 +360,9 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       excludeItemIds: outfit.itemIds,
     );
     if (alternative is OutfitSuggestion) {
-      await _save(alternative);
+      if (await _save(alternative) && mounted) {
+        showSaved(context, 'New outfit picked.');
+      }
     } else if (mounted) {
       setState(
         () => _actionError = 'There aren’t enough clean alternatives for a full swap. Your current outfit is kept.',
@@ -395,7 +406,12 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       },
     );
     if (selection is OutfitSuggestion) {
-      await _save(selection);
+      if (await _save(selection) && mounted) {
+        showSaved(
+          context,
+          '${chosen.category.label} changed to ${chosen.name}.',
+        );
+      }
     } else {
       setState(
         () => _actionError =

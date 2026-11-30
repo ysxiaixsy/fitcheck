@@ -138,7 +138,13 @@ class _FragranceFormScreenState extends State<FragranceFormScreen> {
         photo: _photo,
         mimeType: _mimeType,
       );
-      if (mounted) Navigator.pop(context, fragrance);
+      if (mounted) {
+        showSaved(
+          context,
+          '${fragrance.name} ${widget.fragrance == null ? 'added' : 'updated'}.',
+        );
+        Navigator.pop(context, fragrance);
+      }
     } on FragranceFailure catch (error) {
       _showError(error.message);
     } catch (_) {

@@ -1,4 +1,5 @@
 import 'package:fitcheck/planner/plan.dart';
+import 'package:fitcheck/planner/plan_text.dart';
 import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -171,6 +172,24 @@ void main() {
     ]) {
       expect(() => Plan.fromMap('p', broken), throwsA(isA<PlanFailure>()));
     }
+  });
+
+  test('plan saved messages name the day, range, or repeat', () {
+    expect(planSavedMessage(draft()), 'Plan saved for Sun, Oct 11.');
+    expect(
+      planSavedMessage(draft(end: DateTime(2026, 10, 13))),
+      'Plan saved for Oct 11 – Oct 13.',
+    );
+    expect(
+      planSavedMessage(draft(repeat: PlanRepeat.weekly, weekdays: const [7])),
+      'Plan saved. Repeats every Sunday.',
+    );
+    expect(
+      planSavedMessage(
+        draft(repeat: PlanRepeat.weekly, weekdays: const [1, 3, 7]),
+      ),
+      'Plan saved. Repeats every Mon, Wed, Sun.',
+    );
   });
 
   test('copyWith can clear a chosen item', () {
