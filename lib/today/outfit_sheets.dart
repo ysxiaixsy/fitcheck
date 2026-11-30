@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../outfits/outfit_picker.dart';
+import '../planner/saved_for_tag.dart';
 import '../theme/fitcheck_theme.dart';
 import '../wardrobe/wardrobe_models.dart';
 import '../wardrobe/wardrobe_screen.dart';
@@ -117,7 +118,7 @@ class _SwapItemsSheetState extends State<SwapItemsSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Swap ${widget.category.label.toLowerCase()}',
+                          'Change ${widget.category.label.toLowerCase()}',
                           style: text.titleLarge,
                         ),
                         const SizedBox(height: AppSpace.xxs),
@@ -137,102 +138,113 @@ class _SwapItemsSheetState extends State<SwapItemsSheet> {
                 ],
               ),
               const SizedBox(height: AppSpace.md),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: candidates.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpace.sm),
-                  itemBuilder: (context, index) {
-                    final item = candidates[index];
-                    final isSelected = item.id == _selectedId;
-                    final current = item.id == widget.currentItemId;
-                    void select() => setState(() => _selectedId = item.id);
-                    return Semantics(
-                      button: true,
-                      selected: isSelected,
-                      onTap: select,
-                      excludeSemantics: true,
-                      label:
-                          '${item.name}, ${item.colorName}, ${item.laundryStatus.label}${current ? ', current pick' : ''}',
-                      child: Material(
-                        color: isSelected ? c.accentSubtle : c.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          side: BorderSide(
-                            color: isSelected ? c.accent : c.border,
-                            width: isSelected ? AppSize.focus : AppSize.stroke,
-                          ),
-                        ),
-                        child: InkWell(
-                          key: ValueKey('swap-option-${item.id}'),
-                          onTap: select,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.md,
-                              vertical: AppSpace.md,
+              // The empty message scrolls with the list, so long titles at
+              // large text sizes cannot push the confirm button off the sheet.
+              if (candidates.isEmpty)
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpace.lg,
+                      ),
+                      child: Text(
+                        'No available ${widget.category.plural.toLowerCase()} for this occasion.',
+                        style: text.bodyMedium?.copyWith(color: c.secondary),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: candidates.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpace.sm),
+                    itemBuilder: (context, index) {
+                      final item = candidates[index];
+                      final isSelected = item.id == _selectedId;
+                      final current = item.id == widget.currentItemId;
+                      void select() => setState(() => _selectedId = item.id);
+                      return Semantics(
+                        button: true,
+                        selected: isSelected,
+                        onTap: select,
+                        excludeSemantics: true,
+                        label:
+                            '${item.name}, ${item.colorName}, ${item.laundryStatus.label}${current ? ', current pick' : ''}',
+                        child: Material(
+                          color: isSelected ? c.accentSubtle : c.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            side: BorderSide(
+                              color: isSelected ? c.accent : c.border,
+                              width: isSelected
+                                  ? AppSize.focus
+                                  : AppSize.stroke,
                             ),
-                            child: Row(
-                              children: [
-                                OutfitPieceImage(
-                                  item: item,
-                                  width: OutfitMetrics.optionImage,
-                                  height: OutfitMetrics.optionImage,
-                                  illustrationSize:
-                                      OutfitMetrics.optionIllustration,
-                                ),
-                                const SizedBox(width: AppSpace.md),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: text.labelLarge,
-                                      ),
-                                      const SizedBox(height: AppSpace.xxs),
-                                      Text(
-                                        '${item.colorName} · ${item.laundryStatus.label} · ${item.formality.label}',
-                                        style: text.bodySmall?.copyWith(
-                                          color: c.secondary,
-                                        ),
-                                      ),
-                                      if (current)
+                          ),
+                          child: InkWell(
+                            key: ValueKey('swap-option-${item.id}'),
+                            onTap: select,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.md,
+                                vertical: AppSpace.md,
+                              ),
+                              child: Row(
+                                children: [
+                                  OutfitPieceImage(
+                                    item: item,
+                                    width: OutfitMetrics.optionImage,
+                                    height: OutfitMetrics.optionImage,
+                                    illustrationSize:
+                                        OutfitMetrics.optionIllustration,
+                                  ),
+                                  const SizedBox(width: AppSpace.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
                                         Text(
-                                          'Current pick',
+                                          item.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: text.labelLarge,
+                                        ),
+                                        const SizedBox(height: AppSpace.xxs),
+                                        Text(
+                                          '${item.colorName} · ${item.laundryStatus.label} · ${item.formality.label}',
                                           style: text.bodySmall?.copyWith(
                                             color: c.secondary,
                                           ),
                                         ),
-                                    ],
+                                        if (current)
+                                          Text(
+                                            'Current pick',
+                                            style: text.bodySmall?.copyWith(
+                                              color: c.secondary,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                if (isSelected) ...[
-                                  const SizedBox(width: AppSpace.sm),
-                                  AppSvg(
-                                    'outfit_selected_check',
-                                    color: c.accent,
-                                  ),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: AppSpace.sm),
+                                    AppSvg(
+                                      'outfit_selected_check',
+                                      color: c.accent,
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (candidates.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
-                  child: Text(
-                    'No available ${widget.category.plural.toLowerCase()} for this occasion.',
-                    style: text.bodyMedium?.copyWith(color: c.secondary),
+                      );
+                    },
                   ),
                 ),
               const SizedBox(height: AppSpace.md),
@@ -265,8 +277,12 @@ class ViewOutfitScreen extends StatefulWidget {
     this.worn = false,
     this.updates,
     this.resolveOutfit,
+    this.savedFor = const {},
   });
   final OutfitSuggestion outfit;
+
+  /// Items held for a plan, by ID, with the plan day they are saved for.
+  final Map<String, DateTime> savedFor;
   final Future<void> Function()? onWear;
   final bool worn;
   final Listenable? updates;
@@ -358,7 +374,7 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
               OutfitReason(outfit.reason),
               const SizedBox(height: AppSpace.md),
               for (final item in outfit.pieces) ...[
-                _OutfitDetail(item: item),
+                _OutfitDetail(item: item, savedFor: widget.savedFor[item.id]),
                 const SizedBox(height: AppSpace.md),
               ],
             ],
@@ -412,8 +428,9 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
 }
 
 class _OutfitDetail extends StatelessWidget {
-  const _OutfitDetail({required this.item});
+  const _OutfitDetail({required this.item, this.savedFor});
   final ClothingItem item;
+  final DateTime? savedFor;
 
   @override
   Widget build(BuildContext context) {
@@ -441,15 +458,20 @@ class _OutfitDetail extends StatelessWidget {
           style: text.bodySmall?.copyWith(color: c.secondary),
         ),
         const SizedBox(height: AppSpace.xs),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: LaundryBadge(status: item.laundryStatus),
+        Wrap(
+          spacing: AppSpace.xs,
+          runSpacing: AppSpace.xs,
+          children: [
+            LaundryBadge(status: item.laundryStatus),
+            if (savedFor != null) SavedForTag(date: savedFor!),
+          ],
         ),
       ],
     );
     return Semantics(
       label:
-          '${item.category.label}: ${item.name}, ${item.colorName}, ${item.formality.label}, ${item.laundryStatus.label}',
+          '${item.category.label}: ${item.name}, ${item.colorName}, ${item.formality.label}, ${item.laundryStatus.label}'
+          '${savedFor == null ? '' : ', ${savedForLabel(savedFor!)}'}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {

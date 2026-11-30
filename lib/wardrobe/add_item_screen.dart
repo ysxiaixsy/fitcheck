@@ -102,7 +102,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _NewOccasion(repository: widget.store.repository),
+      builder: (_) => NewOccasionSheet(repository: widget.store.repository),
     );
     if (value != null && mounted) setState(() => _occasions.add(value.id));
   }
@@ -135,7 +135,19 @@ class _AddItemScreenState extends State<AddItemScreen> {
         photo: _photo,
         mimeType: _mime,
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        final navigator = Navigator.of(context);
+        final store = widget.store;
+        showSaved(
+          context,
+          '${_name.text.trim()} added.',
+          actionLabel: 'Add another',
+          onAction: () => navigator.push<void>(
+            MaterialPageRoute(builder: (_) => AddItemScreen(store: store)),
+          ),
+        );
+        navigator.pop();
+      }
     } on WardrobeFailure catch (error) {
       _showError(error.message);
     } catch (_) {
@@ -281,7 +293,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                       ),
                       const SizedBox(height: AppSpace.lg),
                       _label(context, 'Category'),
-                      _FormSegments<ClothingCategory>(
+                      AppSegments<ClothingCategory>(
                         options: [
                           for (final value in ClothingCategory.values)
                             (value, value.label),
@@ -317,7 +329,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                       ),
                       const SizedBox(height: AppSpace.lg),
                       _label(context, 'How dressy is it?'),
-                      _FormSegments<Formality>(
+                      AppSegments<Formality>(
                         options: [
                           for (final value in Formality.values)
                             (value, value.label),
@@ -342,7 +354,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                       if (_tracks) ...[
                         const SizedBox(height: AppSpace.md),
                         _label(context, 'Wash after'),
-                        _FormSegments<int>(
+                        AppSegments<int>(
                           options: [
                             for (final value in [1, 2, 3])
                               (
@@ -380,8 +392,10 @@ class _AddItemScreenState extends State<AddItemScreen> {
   }
 }
 
-class _FormSegments<T> extends StatelessWidget {
-  const _FormSegments({
+/// The segmented control; it wraps into chips on narrow screens or large text.
+class AppSegments<T> extends StatelessWidget {
+  const AppSegments({
+    super.key,
     required this.options,
     required this.value,
     required this.onChanged,
@@ -394,8 +408,28 @@ class _FormSegments<T> extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final c = FitCheckColors.of(context);
+      final scaler = MediaQuery.textScalerOf(context);
+      // A segment's text area; a word wider than this would break mid-word.
+      final segmentText =
+          constraints.maxWidth / options.length -
+          2 * (AppSpace.xxs + AppSpace.sm);
+      bool wordsFit(String label) => label.split(' ').every((word) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: word,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final fits = painter.width <= segmentText;
+        painter.dispose();
+        return fits;
+      });
       if (constraints.maxWidth < 300 ||
-          MediaQuery.textScalerOf(context).scale(14) > 17.5) {
+          scaler.scale(14) > 17.5 ||
+          !options.every((option) => wordsFit(option.$2))) {
         return Wrap(
           spacing: AppSpace.sm,
           runSpacing: AppSpace.sm,
@@ -534,14 +568,15 @@ class _DashedBorder extends CustomPainter {
   bool shouldRepaint(_DashedBorder oldDelegate) => oldDelegate.color != color;
 }
 
-class _NewOccasion extends StatefulWidget {
-  const _NewOccasion({required this.repository});
+/// Adds a user-made occasion; pops with the new [Occasion].
+class NewOccasionSheet extends StatefulWidget {
+  const NewOccasionSheet({super.key, required this.repository});
   final WardrobeRepository repository;
   @override
-  State<_NewOccasion> createState() => _NewOccasionState();
+  State<NewOccasionSheet> createState() => _NewOccasionState();
 }
 
-class _NewOccasionState extends State<_NewOccasion> {
+class _NewOccasionState extends State<NewOccasionSheet> {
   final _name = TextEditingController();
   bool _saving = false;
   String? _error;

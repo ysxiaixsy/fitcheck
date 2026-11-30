@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../planner/planner_screen.dart';
 import '../theme/fitcheck_theme.dart';
 import '../widgets/common.dart';
 
 class TodayWeekStrip extends StatelessWidget {
-  const TodayWeekStrip({super.key, required this.date});
+  const TodayWeekStrip({super.key, required this.date, this.planCount});
   final DateTime date;
+
+  /// Plans on a day; shows the same dot and words as the Planner calendar.
+  final int Function(DateTime day)? planCount;
   @override
   Widget build(BuildContext context) {
     final today = dateOnly(date);
@@ -20,9 +24,13 @@ class TodayWeekStrip extends StatelessWidget {
       children: List.generate(7, (i) {
         final day = DateTime(monday.year, monday.month, monday.day + i);
         final selected = day == today;
+        final plans = planCount?.call(day) ?? 0;
         return Expanded(
           child: Semantics(
-            label: readableDate(day),
+            label: [
+              readableDate(day),
+              if (plans > 0) planCountLabel(plans),
+            ].join(', '),
             selected: selected,
             child: ExcludeSemantics(
               child: Column(
@@ -49,6 +57,11 @@ class TodayWeekStrip extends StatelessWidget {
                             color: selected ? colors.onAccent : colors.primary,
                           ),
                     ),
+                  ),
+                  const SizedBox(height: AppSpace.xxs),
+                  SizedBox(
+                    height: PlanDot.size,
+                    child: plans > 0 ? PlanDot(color: colors.accent) : null,
                   ),
                 ],
               ),

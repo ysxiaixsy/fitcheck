@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../outfits/outfit_picker.dart';
 import '../outfits/outfit_repository.dart';
+import '../planner/plan.dart';
+import '../planner/plan_schedule.dart';
+import '../planner/plan_store.dart';
+import '../planner/plan_text.dart';
 import '../theme/fitcheck_theme.dart';
+import '../wardrobe/add_item_screen.dart';
 import '../wardrobe/wardrobe_models.dart';
 import '../wardrobe/wardrobe_store.dart';
 import '../widgets/common.dart';
@@ -22,14 +27,24 @@ class TodayOutfitScreen extends StatefulWidget {
     required this.onAddFragrance,
     this.now,
     this.fragrance,
+    this.fragranceBuilder,
     this.showFragranceInEmpty = false,
+    this.plans,
+    this.onViewToWash,
   });
   final WardrobeStore wardrobe;
   final OutfitRepository outfits;
   final VoidCallback onAddClothes, onAddFragrance;
   final DateTime? now;
   final Widget? fragrance;
+
+  /// Builds the fragrance card for the plan Today shows; overrides [fragrance].
+  final Widget Function(Plan? plan)? fragranceBuilder;
   final bool showFragranceInEmpty;
+  final PlanStore? plans;
+
+  /// Opens the Wardrobe from the laundry notice's View button.
+  final VoidCallback? onViewToWash;
   @override
   State<TodayOutfitScreen> createState() => _TodayOutfitScreenState();
 }
@@ -45,18 +60,38 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   bool _waiting = true, _busy = false;
   int _generation = 0;
   String? _readError, _actionError;
+
+  /// The outfit record being watched: null for the day's own record.
+  PlanPeriod? _watchedPeriod;
+
+  /// The plan chosen in the plan switcher; null follows the time of day.
+  String? _chosenPlanId;
+
   @override
   void initState() {
     super.initState();
-    _date = dateOnly(widget.now ?? DateTime.now());
+    _date = dateOnly(_now());
     widget.wardrobe.addListener(_refresh);
+    widget.plans?.addListener(_plansChanged);
     WidgetsBinding.instance.addObserver(this);
     _watch();
     _dayTimer = Timer.periodic(const Duration(minutes: 1), (_) => _checkDay());
   }
 
+  DateTime _now() => widget.now ?? DateTime.now();
+
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  void _plansChanged() {
+    if (!mounted) return;
+    setState(_syncPeriod);
+  }
+
+  /// Watches the record of the plan Today now shows, if it changed.
+  void _syncPeriod() {
+    if (outfitRecordPeriod(_activePlan()?.period) != _watchedPeriod) _watch();
   }
 
   void _watch() {
@@ -66,8 +101,10 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     _saved = null;
     _readError = null;
     _actionError = null;
+    final period = outfitRecordPeriod(_activePlan()?.period);
+    _watchedPeriod = period;
     _subscription = widget.outfits
-        .watchDate(_date)
+        .watchDate(_date, period: period)
         .listen(
           (value) {
             if (!mounted || generation != _generation) return;
@@ -90,14 +127,18 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   }
 
   void _checkDay() {
-    if (widget.now != null) return;
+    if (widget.now != null || !mounted) return;
     final today = dateOnly(DateTime.now());
-    if (today != _date && mounted) {
-      setState(() {
+    setState(() {
+      if (today != _date) {
         _date = today;
+        _chosenPlanId = null;
         _watch();
-      });
-    }
+      } else {
+        // Morning becomes afternoon: follow the plan for the new period.
+        _syncPeriod();
+      }
+    });
   }
 
   @override
@@ -111,12 +152,44 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     _dayTimer?.cancel();
     _subscription?.cancel().ignore();
     widget.wardrobe.removeListener(_refresh);
+    widget.plans?.removeListener(_plansChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  List<Plan> _dayPlans() => widget.plans?.plansOn(_date) ?? const [];
+
+  Plan? _activePlan() {
+    final plans = _dayPlans();
+    return plans.where((plan) => plan.id == _chosenPlanId).firstOrNull ??
+        currentPlan(plans, _now());
+  }
+
+  ItemReservations _reservations() =>
+      widget.plans?.reservationsFrom(_date) ?? const {};
+
+  /// The plan's chosen clothes that are still in the wardrobe.
+  Map<ClothingCategory, ClothingItem> _fixedItems(Plan? plan) {
+    if (plan == null) return const {};
+    final items = {for (final item in widget.wardrobe.items) item.id: item};
+    return {
+      for (final entry in plan.chosenClothes.entries)
+        if (items[entry.value]?.category == entry.key)
+          entry.key: items[entry.value]!,
+    };
+  }
+
   Occasion _occasion() {
-    final savedOccasion = widget.wardrobe.occasions
+    final occasions = widget.wardrobe.occasions;
+    final plan = _activePlan();
+    if (plan != null) {
+      final planned = resolveOutfitOccasion(
+        occasions: occasions,
+        plannedOccasionId: plan.occasionId,
+      );
+      if (planned != null) return planned;
+    }
+    final savedOccasion = occasions
         .where((value) => value.id == _saved?.occasionId)
         .firstOrNull;
     if (savedOccasion != null) return savedOccasion;
@@ -126,11 +199,29 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         counts[id] = (counts[id] ?? 0) + 1;
       }
     }
-    return resolveOutfitOccasion(
-          occasions: widget.wardrobe.occasions,
-          useCounts: counts,
-        ) ??
+    return resolveOutfitOccasion(occasions: occasions, useCounts: counts) ??
         Occasion.defaults.first;
+  }
+
+  OutfitSelection _pick({
+    Iterable<ClothingItem>? items,
+    Set<String> excludeItemIds = const {},
+    Map<ClothingCategory, ClothingItem>? fixedItems,
+    Occasion? occasion,
+  }) {
+    final plan = _activePlan();
+    return _picker.pick(
+      items: items ?? widget.wardrobe.items,
+      date: _date,
+      occasion: occasion ?? _occasion(),
+      reservations: _reservations(),
+      excludeItemIds: excludeItemIds,
+      fixedItems: fixedItems ?? _fixedItems(plan),
+      planName: plan == null
+          ? null
+          : occasionName(widget.wardrobe.occasions, plan.occasionId),
+      planPeriod: plan?.period,
+    );
   }
 
   OutfitSelection _selection() {
@@ -139,34 +230,41 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       items: widget.wardrobe.items,
       occasions: widget.wardrobe.occasions,
     );
+    final planIds = _fixedItems(_activePlan()).values.map((item) => item.id);
+    final plan = _activePlan();
     if (saved != null &&
         (_saved!.worn ||
-            saved.pieces.every(
-              (item) =>
-                  item.laundryStatus != LaundryStatus.toWash &&
-                  item.occasionIds.contains(saved.occasion.id),
-            ))) {
+            ((plan == null || saved.occasion.id == plan.occasionId) &&
+                saved.pieces.every(
+                  (item) =>
+                      item.laundryStatus != LaundryStatus.toWash &&
+                      (item.occasionIds.contains(saved.occasion.id) ||
+                          planIds.contains(item.id)),
+                )))) {
       return saved;
     }
-    return _picker.pick(
-      items: widget.wardrobe.items,
-      date: _date,
-      occasion: _occasion(),
-    );
+    return _pick();
   }
 
-  Future<void> _save(OutfitSuggestion outfit) async {
-    if (_busy) return;
+  /// Saves [outfit] as this record's pick; true when it was saved.
+  Future<bool> _save(OutfitSuggestion outfit) async {
+    if (_busy) return false;
+    final period = _watchedPeriod;
     setState(() {
       _busy = true;
       _pendingOutfit = outfit;
       _actionError = null;
     });
     try {
-      await widget.outfits.saveSuggestion(outfit);
-      if (mounted && outfitDateKey(_date) == outfitDateKey(outfit.date)) {
-        setState(() => _saved = SavedOutfit.fromSuggestion(outfit));
+      await widget.outfits.saveSuggestion(outfit, period: period);
+      if (mounted &&
+          outfitDateKey(_date) == outfitDateKey(outfit.date) &&
+          period == _watchedPeriod) {
+        setState(
+          () => _saved = SavedOutfit.fromSuggestion(outfit, period: period),
+        );
       }
+      return true;
     } on OutfitFailure catch (error) {
       if (mounted) setState(() => _actionError = error.message);
     } catch (_) {
@@ -184,6 +282,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         });
       }
     }
+    return false;
   }
 
   Future<void> _wear(OutfitSuggestion outfit) async {
@@ -192,6 +291,10 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         'Please wait for the current action to finish.',
       );
     }
+    final period = _watchedPeriod;
+    final planItemIds = _fixedItems(_activePlan()).values
+        .map((item) => item.id)
+        .toSet();
     setState(() {
       _busy = true;
       _pendingOutfit = outfit;
@@ -202,11 +305,29 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       if (_saved == null ||
           !_saved!.itemIds.containsAll(expected.itemIds) ||
           _saved!.occasionId != expected.occasionId) {
-        await widget.outfits.saveSuggestion(outfit);
+        await widget.outfits.saveSuggestion(outfit, period: period);
       }
-      await widget.outfits.wear(outfit);
-      if (mounted && outfitDateKey(_date) == outfitDateKey(outfit.date)) {
-        setState(() => _saved = SavedOutfit.fromSuggestion(outfit, worn: true));
+      await widget.outfits.wear(
+        outfit,
+        period: period,
+        planItemIds: planItemIds,
+      );
+      if (mounted &&
+          outfitDateKey(_date) == outfitDateKey(outfit.date) &&
+          period == _watchedPeriod) {
+        setState(
+          () => _saved = SavedOutfit.fromSuggestion(
+            outfit,
+            worn: true,
+            period: period,
+          ),
+        );
+      }
+      if (mounted) {
+        showSaved(
+          context,
+          'Outfit logged. ${outfit.pieces.length} items marked worn.',
+        );
       }
     } finally {
       if (mounted) {
@@ -234,14 +355,14 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   }
 
   Future<void> _swapAll(OutfitSuggestion outfit) async {
-    final alternative = _picker.pick(
-      items: widget.wardrobe.items,
-      date: _date,
+    final alternative = _pick(
       occasion: outfit.occasion,
       excludeItemIds: outfit.itemIds,
     );
     if (alternative is OutfitSuggestion) {
-      await _save(alternative);
+      if (await _save(alternative) && mounted) {
+        showSaved(context, 'New outfit picked.');
+      }
     } else if (mounted) {
       setState(
         () => _actionError = 'There aren’t enough clean alternatives for a full swap. Your current outfit is kept.',
@@ -257,6 +378,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       category: current.category,
       currentItemId: current.id,
       preferredFormality: current.formality,
+      reservations: _reservations(),
     );
     final chosen = await showSwapItemSheet(
       context,
@@ -274,13 +396,22 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     final ids = {...outfit.itemIds}
       ..remove(current.id)
       ..add(chosen.id);
-    final selection = _picker.pick(
+    final selection = _pick(
       items: widget.wardrobe.items.where((item) => ids.contains(item.id)),
-      date: _date,
       occasion: outfit.occasion,
+      // Plan items the user kept stay in the outfit even without the occasion.
+      fixedItems: {
+        for (final entry in _fixedItems(_activePlan()).entries)
+          if (ids.contains(entry.value.id)) entry.key: entry.value,
+      },
     );
     if (selection is OutfitSuggestion) {
-      await _save(selection);
+      if (await _save(selection) && mounted) {
+        showSaved(
+          context,
+          '${chosen.category.label} changed to ${chosen.name}.',
+        );
+      }
     } else {
       setState(
         () => _actionError =
@@ -296,6 +427,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
             outfit: outfit,
             worn: _saved?.worn ?? false,
             updates: widget.wardrobe,
+            savedFor: heldDates(_reservations(), _date),
             resolveOutfit: () =>
                 _saved?.resolve(
                   items: widget.wardrobe.items,
@@ -316,12 +448,66 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       );
   Future<void> _retry() async {
     setState(_watch);
+    widget.plans?.retry();
     await widget.wardrobe.retry();
+  }
+
+  void _choosePlan(String id) => setState(() {
+    _chosenPlanId = id;
+    _syncPeriod();
+  });
+
+  int _planCount(DateTime day) => widget.plans?.plansOn(day).length ?? 0;
+
+  /// "Wash before Sun, Oct 11: White sneakers, Beige chinos" for held items
+  /// that are To wash before their day, one notice per day.
+  List<Widget> _laundryNotices() {
+    final held = heldDates(_reservations(), _date);
+    final byDay = <DateTime, List<String>>{};
+    for (final item in widget.wardrobe.items) {
+      final day = held[item.id];
+      if (day != null &&
+          day.isAfter(_date) &&
+          item.laundryStatus == LaundryStatus.toWash) {
+        (byDay[day] ??= []).add(item.name);
+      }
+    }
+    final days = byDay.keys.toList()..sort();
+    return [
+      for (final day in days) ...[
+        InlineNotice(
+          'Wash before ${shortDate(day)}: ${byDay[day]!.join(', ')}',
+          actionLabel: widget.onViewToWash == null ? null : 'View',
+          onAction: widget.onViewToWash,
+        ),
+        const SizedBox(height: AppSpace.md),
+      ],
+    ];
+  }
+
+  /// A planned item that is To wash on its own day is replaced; say so.
+  List<Widget> _fixedNotices(Plan? plan) {
+    if (plan == null || _saved?.worn == true) return const [];
+    return [
+      for (final entry in _fixedItems(plan).entries)
+        if (entry.value.laundryStatus == LaundryStatus.toWash) ...[
+          InlineNotice(
+            entry.key == ClothingCategory.shoes
+                ? 'Your planned ${entry.value.name} need washing, so FitCheck '
+                      'picked another pair.'
+                : 'Your planned ${entry.value.name} needs washing, so '
+                      'FitCheck picked another ${slotNoun(entry.key)}.',
+          ),
+          const SizedBox(height: AppSpace.md),
+        ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_waiting || widget.wardrobe.loading) {
+    if (_waiting ||
+        widget.wardrobe.loading ||
+        (widget.plans?.loading ?? false)) {
       return const Center(child: CircularProgressIndicator());
     }
     final error = _readError ?? widget.wardrobe.error;
@@ -336,6 +522,8 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         ),
       );
     }
+    final plan = _activePlan();
+    final fragrance = widget.fragranceBuilder?.call(plan) ?? widget.fragrance;
     if (_saved?.worn == true &&
         _saved!.resolve(
               items: widget.wardrobe.items,
@@ -356,17 +544,20 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         onAddClothes: widget.onAddClothes,
         onAddFragrance: widget.onAddFragrance,
         now: _date,
+        planCount: _planCount,
         occasionName: widget.wardrobe.items.isEmpty
             ? null
             : selection.occasion.name,
         readyCategories: ClothingCategory.values
             .where((value) => !selection.categories.contains(value))
             .toSet(),
-        fragrance: widget.showFragranceInEmpty ? widget.fragrance : null,
+        fragrance: widget.showFragranceInEmpty ? fragrance : null,
       );
     }
     final outfit = selection as OutfitSuggestion;
     final worn = _saved?.worn ?? false;
+    final dayPlans = _dayPlans();
+    final planError = widget.plans?.error;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.lg,
@@ -377,10 +568,48 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TodayWeekStrip(date: _date),
+          TodayWeekStrip(date: _date, planCount: _planCount),
           const SizedBox(height: AppSpace.xxl),
+          if (planError != null) ...[
+            InlineMessage(planError, isError: true),
+            TextButton(
+              onPressed: widget.plans!.retry,
+              child: const Text('Try again'),
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
+          ..._laundryNotices(),
+          if (dayPlans.length > 1) ...[
+            Semantics(
+              header: true,
+              child: Text(
+                'Your plans today',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            AppSegments<String>(
+              key: const Key('plan-switcher'),
+              options: [
+                for (final value in dayPlans)
+                  (
+                    value.id,
+                    '${value.period.label} · '
+                        '${occasionName(widget.wardrobe.occasions, value.occasionId)}',
+                  ),
+              ],
+              value: plan!.id,
+              onChanged: _busy ? null : _choosePlan,
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
+          ..._fixedNotices(plan),
           OutfitCard(
             outfit: outfit,
+            planLine: plan == null
+                ? null
+                : '${occasionName(widget.wardrobe.occasions, plan.occasionId)}'
+                      ' · ${plan.period.label}',
             busy: _busy,
             worn: worn,
             error: _actionError,
@@ -390,8 +619,8 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
             onViewOutfit: () => _view(outfit),
           ),
           const SizedBox(height: AppSpace.md),
-          if (widget.fragrance != null)
-            widget.fragrance!
+          if (fragrance != null)
+            fragrance
           else
             TextButton(
               onPressed: widget.onAddFragrance,

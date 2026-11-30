@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../planner/plan.dart';
 import '../wardrobe/wardrobe_models.dart';
 import 'outfit_picker.dart';
 
@@ -11,6 +12,18 @@ class OutfitFailure implements Exception {
   String toString() => message;
 }
 
+/// The outfit record ID: `YYYY-MM-DD` for a day with no plan or an All-day
+/// plan, and `YYYY-MM-DD_<period>` for a Morning, Afternoon, or Evening plan.
+String outfitRecordId(DateTime date, [PlanPeriod? period]) {
+  final key = outfitDateKey(date);
+  final part = outfitRecordPeriod(period);
+  return part == null ? key : '${key}_${part.name}';
+}
+
+/// The period an outfit record is kept under. All day shares the day's record.
+PlanPeriod? outfitRecordPeriod(PlanPeriod? period) =>
+    period == PlanPeriod.allDay ? null : period;
+
 final class SavedOutfit {
   SavedOutfit({
     required DateTime date,
@@ -20,7 +33,9 @@ final class SavedOutfit {
     required this.occasionId,
     required this.reason,
     this.worn = false,
-  }) : date = DateTime(date.year, date.month, date.day) {
+    PlanPeriod? period,
+  }) : date = DateTime(date.year, date.month, date.day),
+       period = outfitRecordPeriod(period) {
     if (date.year < 1 || date.year > 9999) {
       throw const OutfitFailure('This outfit has an invalid date.');
     }
@@ -51,12 +66,17 @@ final class SavedOutfit {
   final String topId, bottomId, shoesId, occasionId, reason;
   final bool worn;
 
+  /// Morning, Afternoon, or Evening for a period plan's outfit; otherwise null.
+  final PlanPeriod? period;
+
   String get dateKey => outfitDateKey(date);
+  String get recordId => outfitRecordId(date, period);
   Set<String> get itemIds => Set.unmodifiable({topId, bottomId, shoesId});
 
   factory SavedOutfit.fromSuggestion(
     OutfitSuggestion outfit, {
     bool worn = false,
+    PlanPeriod? period,
   }) {
     if (outfit.top.category != ClothingCategory.top ||
         outfit.bottom.category != ClothingCategory.bottom ||
@@ -73,13 +93,12 @@ final class SavedOutfit {
       occasionId: outfit.occasion.id,
       reason: outfit.reason,
       worn: worn,
+      period: period,
     );
   }
 
-  factory SavedOutfit.fromMap(
-    Map<String, dynamic> data, {
-    String? expectedDateKey,
-  }) {
+  /// Reads a stored record. [expectedId] is the document ID it was read from.
+  factory SavedOutfit.fromMap(Map<String, dynamic> data, {String? expectedId}) {
     String stringField(String name) {
       final value = data[name];
       if (value is! String) {
@@ -99,8 +118,22 @@ final class SavedOutfit {
       int.parse(key.substring(5, 7)),
       int.parse(key.substring(8, 10)),
     );
+    final storedPeriod = data['period'];
+    final PlanPeriod? period;
+    if (storedPeriod == null) {
+      period = null;
+    } else if (storedPeriod is String &&
+        PlanPeriod.values.any(
+          (value) => value.name == storedPeriod && value != PlanPeriod.allDay,
+        )) {
+      period = PlanPeriod.values.byName(storedPeriod);
+    } else {
+      throw const OutfitFailure(
+        'This saved outfit has an invalid time of day.',
+      );
+    }
     if (outfitDateKey(date) != key ||
-        (expectedDateKey != null && expectedDateKey != key)) {
+        (expectedId != null && expectedId != outfitRecordId(date, period))) {
       throw const OutfitFailure(
         'This saved outfit belongs to a different or invalid day.',
       );
@@ -119,6 +152,7 @@ final class SavedOutfit {
       occasionId: stringField('occasionId'),
       reason: stringField('reason'),
       worn: worn,
+      period: period,
     );
   }
 
@@ -130,6 +164,7 @@ final class SavedOutfit {
     'occasionId': occasionId,
     'reason': reason,
     'worn': worn,
+    'period': ?period?.name,
   };
 
   /// Restores references for display, including a worn outfit's now-dirty items.
@@ -163,8 +198,16 @@ final class SavedOutfit {
   }
 }
 
+/// One outfit record per day, or per period of a day with period plans.
+/// A null or All-day [period] reads and writes the day's own record.
 abstract interface class OutfitRepository {
-  Stream<SavedOutfit?> watchDate(DateTime date);
-  Future<void> saveSuggestion(OutfitSuggestion outfit);
-  Future<void> wear(OutfitSuggestion outfit);
+  Stream<SavedOutfit?> watchDate(DateTime date, {PlanPeriod? period});
+  Future<void> saveSuggestion(OutfitSuggestion outfit, {PlanPeriod? period});
+
+  /// [planItemIds] are a plan's chosen clothes; they may lack the occasion.
+  Future<void> wear(
+    OutfitSuggestion outfit, {
+    PlanPeriod? period,
+    Set<String> planItemIds = const {},
+  });
 }

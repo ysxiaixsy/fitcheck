@@ -114,3 +114,29 @@ test('recording an outfit as worn prevents reverting, replacing, or deleting it'
   await assertFails(setDoc(reference, suggestion));
   await assertFails(deleteDoc(reference));
 });
+
+test('period outfits use a suffixed ID that matches their date and period', async () => {
+  const owner = env.authenticatedContext(ownerId).firestore();
+  const other = env.authenticatedContext('outfit-other').firestore();
+  const morning = { ...suggestion, period: 'morning' };
+  await assertSucceeds(setDoc(outfit(owner, '2026-11-05_morning'), { ...morning, date: '2026-11-05' }));
+  await assertSucceeds(setDoc(outfit(owner, '2026-11-05_evening'), {
+    ...morning, date: '2026-11-05', period: 'evening',
+  }));
+  await assertFails(getDoc(outfit(other, '2026-11-05_morning')));
+  for (const [id, record] of [
+    ['2026-11-06_morning', { ...morning, date: '2026-11-07' }],
+    ['2026-11-06_morning', { ...morning, date: '2026-11-06', period: 'evening' }],
+    ['2026-11-06_morning', { ...suggestion, date: '2026-11-06' }],
+    ['2026-11-06', { ...morning, date: '2026-11-06' }],
+    ['2026-11-06_allDay', { ...morning, date: '2026-11-06', period: 'allDay' }],
+    ['2026-11-06_night', { ...morning, date: '2026-11-06', period: 'night' }],
+    ['2026-11-06_morning_x', { ...morning, date: '2026-11-06' }],
+  ]) {
+    await assertFails(setDoc(outfit(owner, id), record));
+  }
+  const worn = outfit(owner, '2026-11-05_morning');
+  await assertSucceeds(updateDoc(worn, { worn: true }));
+  await assertFails(updateDoc(worn, { topId: 'another-top' }));
+  await assertFails(deleteDoc(worn));
+});

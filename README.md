@@ -2,7 +2,7 @@
 
 A Flutter mobile app for choosing outfits and fragrances from your own wardrobe, matching them to your plans and weather, and tracking laundry.
 
-The build is in progress. Foundation, wardrobe, and daily outfit selection/swapping/wear recording are implemented; planner integration, later milestones, and release verification remain open. See [build status](docs/build-status.md) and the [GitHub backlog](https://github.com/ysxiaixsy/fitcheck/issues/1).
+The build is in progress. Foundation, wardrobe (with sort and filter), daily outfit selection/swapping/wear recording, fragrance, and the Planner are implemented. Plans have a time of day, can span up to 14 days or repeat weekly, can hold chosen clothes and a fragrance, and feed Today's occasion, outfit, and laundry warnings. Saves, changes, and deletes are confirmed with a short message. Reminders and release verification remain open. See [build status](docs/build-status.md) and the [GitHub backlog](https://github.com/ysxiaixsy/fitcheck/issues/1).
 
 ## Requirements
 
@@ -50,7 +50,7 @@ npm run test:rules
 npm run test:web
 ```
 
-Playwright starts the test build at `http://127.0.0.1:5174`. Screenshots and failure traces are written under `artifacts/`. Browser tests cover account creation, validation, photo upload, wardrobe persistence, outfit swaps/details, persisted wear counts, fragrance collection and weather-ranked daily choice, theme switching, reset-password requests, and sign-in/sign-out. Rules tests check owner isolation, invalid wardrobe/outfit/fragrance writes, photo restrictions, and immutable worn outfit records.
+Playwright starts the test build at `http://127.0.0.1:5174`. Screenshots and failure traces are written under `artifacts/`. Browser tests cover account creation, validation, photo upload, wardrobe persistence, outfit swaps/details, persisted wear counts, fragrance collection and weather-ranked daily choice, repeating plans with held items, laundry warnings and the To wash filter, deleting one day of a plan with Undo, theme switching, reset-password requests, and sign-in/sign-out. Rules tests check owner isolation, invalid wardrobe/outfit/fragrance/plan writes, period outfit IDs, photo restrictions, and immutable worn outfit records.
 
 CI runs these checks against a fresh `demo-fitcheck` emulator project, then builds the production web target separately:
 

@@ -10,6 +10,7 @@ import 'support/fake_auth_gateway.dart';
 import 'support/memory_fragrance_repository.dart';
 import 'support/memory_wardrobe_repository.dart';
 import 'support/memory_outfit_repository.dart';
+import 'support/memory_plan_repository.dart';
 
 void main() {
   late FakeAuthGateway auth;
@@ -35,6 +36,7 @@ void main() {
         preferences: preferences,
         repositoryFactory: (_) => MemoryWardrobeRepository(),
         outfitRepositoryFactory: (_) => MemoryOutfitRepository(),
+        planRepositoryFactory: (_) => MemoryPlanRepository(),
         fragranceRepositoryFactory: (_) {
           final repository = MemoryFragranceRepository();
           addTearDown(repository.dispose);
@@ -144,6 +146,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('a save confirmation does not cover the navigation bar', (
+    tester,
+  ) async {
+    await pumpApp(tester, signedIn: true);
+    await tester.tap(find.text('Add clothes'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('item-name')), 'Navy polo');
+    await tester.enterText(find.byKey(const Key('item-color')), 'Navy blue');
+    await tester.tap(find.byKey(const Key('save-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('Navy polo added.'), findsOneWidget);
+    final snackBar = tester.getRect(find.byType(SnackBar));
+    final nav = tester.getRect(find.byKey(const Key('nav-wardrobe')));
+    expect(snackBar.bottom, lessThanOrEqualTo(nav.top));
+    // The tab is tappable while the snackbar is still showing.
+    await tester.tap(find.byKey(const Key('nav-wardrobe')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('screen-title')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('screen-title'))).data,
+      'Wardrobe',
+    );
   });
 
   testWidgets(

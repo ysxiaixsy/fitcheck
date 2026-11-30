@@ -1,3 +1,4 @@
+import '../planner/plan.dart';
 import '../wardrobe/wardrobe_models.dart';
 
 /// Reservation keys use the user's local calendar date, without a time or zone.
@@ -78,12 +79,18 @@ Occasion? resolveOutfitOccasion({
 class OutfitPicker {
   const OutfitPicker();
 
+  /// [fixedItems] are a plan's chosen clothes: each is used even when its
+  /// occasions do not include [occasion], unless it is To wash or excluded.
+  /// [planName] and [planPeriod] name the plan in the reason line.
   OutfitSelection pick({
     required Iterable<ClothingItem> items,
     required DateTime date,
     required Occasion occasion,
     ItemReservations reservations = const {},
     Set<String> excludeItemIds = const {},
+    Map<ClothingCategory, ClothingItem> fixedItems = const {},
+    String? planName,
+    PlanPeriod? planPeriod,
     double? temperatureC,
   }) {
     if (temperatureC != null && !temperatureC.isFinite) {
@@ -101,10 +108,19 @@ class OutfitPicker {
       reservations: reservations,
       excludeItemIds: excludeItemIds,
     );
+    final fixed = {
+      for (final entry in fixedItems.entries)
+        if (entry.value.category == entry.key &&
+            entry.value.laundryStatus != LaundryStatus.toWash &&
+            !excludeItemIds.contains(entry.value.id))
+          entry.key: entry.value,
+    };
     final byCategory = {
       for (final category in ClothingCategory.values)
-        category: eligible.where((item) => item.category == category).toList()
-          ..sort(_compareRecency),
+        category: fixed[category] != null
+            ? [fixed[category]!]
+            : (eligible.where((item) => item.category == category).toList()
+                ..sort(_compareRecency)),
     };
     final missing = {
       for (final entry in byCategory.entries)
@@ -141,8 +157,23 @@ class OutfitPicker {
     }
     final chosen = best!.items;
     final matching = chosen.map((item) => item.formality).toSet().length == 1;
-    final reason = StringBuffer('For ${occasion.name}');
-    if (matching) {
+    final usesPlanItems = chosen.any((item) => fixed[item.category] == item);
+    final StringBuffer reason;
+    if (planName != null && usesPlanItems) {
+      reason = StringBuffer('From your $planName plan');
+    } else if (planName != null) {
+      reason = StringBuffer('For your $planName plan');
+      final when = switch (planPeriod) {
+        PlanPeriod.morning => 'this morning',
+        PlanPeriod.afternoon => 'this afternoon',
+        PlanPeriod.evening => 'this evening',
+        PlanPeriod.allDay || null => null,
+      };
+      if (when != null) reason.write(' $when');
+    } else {
+      reason = StringBuffer('For ${occasion.name}');
+    }
+    if (matching && !usesPlanItems) {
       reason.write(
         ' with matching ${chosen.first.formality.label.toLowerCase()} pieces',
       );

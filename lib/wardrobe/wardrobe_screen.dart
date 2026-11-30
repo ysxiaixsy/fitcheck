@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../planner/saved_for_tag.dart';
 import '../theme/fitcheck_theme.dart';
 import '../widgets/common.dart';
 import '../settings/app_preferences.dart';
@@ -20,6 +21,7 @@ class WardrobeScreen extends StatefulWidget {
     required this.onAdd,
     this.fragrances,
     this.onAddFragrance,
+    this.savedFor = const {},
   });
   final WardrobeView view;
   final AppPreferences preferences;
@@ -27,6 +29,9 @@ class WardrobeScreen extends StatefulWidget {
   final VoidCallback onAdd;
   final FragranceStore? fragrances;
   final VoidCallback? onAddFragrance;
+
+  /// Items held for a plan, by ID, with the plan day they are saved for.
+  final Map<String, DateTime> savedFor;
   @override
   State<WardrobeScreen> createState() => _WardrobeScreenState();
 }
@@ -324,6 +329,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                         width: width,
                                         child: _ClothingCard(
                                           item: item,
+                                          savedFor: widget.savedFor[item.id],
                                           onPressed: () =>
                                               showModalBottomSheet<void>(
                                                 context: context,
@@ -331,6 +337,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                                 useSafeArea: true,
                                                 builder: (_) => _ItemSheet(
                                                   item: item,
+                                                  savedFor:
+                                                      widget.savedFor[item.id],
                                                   repository:
                                                       widget.store.repository,
                                                 ),
@@ -363,15 +371,22 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 }
 
 class _ClothingCard extends StatelessWidget {
-  const _ClothingCard({required this.item, required this.onPressed});
+  const _ClothingCard({
+    required this.item,
+    required this.onPressed,
+    this.savedFor,
+  });
   final ClothingItem item;
   final VoidCallback onPressed;
+  final DateTime? savedFor;
   @override
   Widget build(BuildContext context) {
     final c = FitCheckColors.of(context), text = Theme.of(context).textTheme;
     return Semantics(
       button: true,
-      label: '${item.name}, ${item.colorName}, ${item.laundryStatus.label}',
+      label:
+          '${item.name}, ${item.colorName}, ${item.laundryStatus.label}'
+          '${savedFor == null ? '' : ', ${savedForLabel(savedFor!)}'}',
       onTap: onPressed,
       excludeSemantics: true,
       child: Card(
@@ -422,9 +437,13 @@ class _ClothingCard extends StatelessWidget {
                   style: text.labelSmall?.copyWith(color: c.secondary),
                 ),
                 const SizedBox(height: AppSpace.sm),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: LaundryBadge(status: item.laundryStatus),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    LaundryBadge(status: item.laundryStatus),
+                    if (savedFor != null) SavedForTag(date: savedFor!),
+                  ],
                 ),
               ],
             ),
@@ -482,9 +501,14 @@ class LaundryBadge extends StatelessWidget {
 }
 
 class _ItemSheet extends StatefulWidget {
-  const _ItemSheet({required this.item, required this.repository});
+  const _ItemSheet({
+    required this.item,
+    required this.repository,
+    this.savedFor,
+  });
   final ClothingItem item;
   final WardrobeRepository repository;
+  final DateTime? savedFor;
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
 }
@@ -499,7 +523,10 @@ class _ItemSheetState extends State<_ItemSheet> {
     });
     try {
       await widget.repository.markWashed(widget.item.id);
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        showSaved(context, '${widget.item.name} marked clean.');
+        Navigator.pop(context);
+      }
     } on WardrobeFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -531,9 +558,14 @@ class _ItemSheetState extends State<_ItemSheet> {
             Text('Color: ${item.colorName}'),
             Text('${item.category.label} · ${item.formality.label}'),
             const SizedBox(height: AppSpace.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: LaundryBadge(status: item.laundryStatus),
+            Wrap(
+              spacing: AppSpace.xs,
+              runSpacing: AppSpace.xs,
+              children: [
+                LaundryBadge(status: item.laundryStatus),
+                if (widget.savedFor != null)
+                  SavedForTag(date: widget.savedFor!),
+              ],
             ),
             if (_error != null) InlineMessage(_error!, isError: true),
             if (item.tracksLaundry) ...[

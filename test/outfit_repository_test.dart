@@ -1,5 +1,6 @@
 import 'package:fitcheck/outfits/outfit_picker.dart';
 import 'package:fitcheck/outfits/outfit_repository.dart';
+import 'package:fitcheck/planner/plan.dart';
 import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +44,7 @@ void main() {
       final saved = SavedOutfit.fromSuggestion(suggestion(), worn: true);
       final restored = SavedOutfit.fromMap(
         saved.toMap(),
-        expectedDateKey: '2026-11-02',
+        expectedId: '2026-11-02',
       );
 
       expect(restored.date, DateTime(2026, 11, 2));
@@ -79,7 +80,7 @@ void main() {
 
   test('stored date must agree with its document key', () {
     expect(
-      () => SavedOutfit.fromMap(savedData(), expectedDateKey: '2026-11-03'),
+      () => SavedOutfit.fromMap(savedData(), expectedId: '2026-11-03'),
       throwsA(isA<OutfitFailure>()),
     );
   });
@@ -197,5 +198,56 @@ void main() {
       ),
       throwsA(isA<OutfitFailure>()),
     );
+  });
+
+  group('period records', () {
+    test('a day or All-day plan keeps the date ID; periods add a suffix', () {
+      final day = DateTime(2026, 11, 2, 9);
+      expect(outfitRecordId(day), '2026-11-02');
+      expect(outfitRecordId(day, PlanPeriod.allDay), '2026-11-02');
+      expect(outfitRecordId(day, PlanPeriod.morning), '2026-11-02_morning');
+      expect(outfitRecordId(day, PlanPeriod.evening), '2026-11-02_evening');
+    });
+
+    test('the period is stored only for a period record', () {
+      final allDay = SavedOutfit.fromSuggestion(
+        suggestion(),
+        period: PlanPeriod.allDay,
+      );
+      expect(allDay.period, isNull);
+      expect(allDay.toMap().containsKey('period'), isFalse);
+
+      final evening = SavedOutfit.fromSuggestion(
+        suggestion(),
+        period: PlanPeriod.evening,
+      );
+      expect(evening.recordId, '2026-11-02_evening');
+      expect(evening.toMap()['period'], 'evening');
+      final restored = SavedOutfit.fromMap(
+        evening.toMap(),
+        expectedId: '2026-11-02_evening',
+      );
+      expect(restored.period, PlanPeriod.evening);
+    });
+
+    test('a record must match the ID it was read from', () {
+      final evening = {...savedData(), 'period': 'evening'};
+      for (final (data, id) in [
+        (evening, '2026-11-02'),
+        (evening, '2026-11-02_morning'),
+        (savedData(), '2026-11-02_morning'),
+      ]) {
+        expect(
+          () => SavedOutfit.fromMap(data, expectedId: id),
+          throwsA(isA<OutfitFailure>()),
+        );
+      }
+      for (final period in ['allDay', 'night', 42]) {
+        expect(
+          () => SavedOutfit.fromMap({...savedData(), 'period': period}),
+          throwsA(isA<OutfitFailure>()),
+        );
+      }
+    });
   });
 }

@@ -125,6 +125,11 @@ void main() {
     expect(repository.items.single.name, 'Navy polo');
     expect(repository.items.single.colorName, 'Navy blue');
     expect(find.text('Open form'), findsOneWidget);
+    expect(find.text('Navy polo added.'), findsOneWidget);
+    await tester.tap(find.text('Add another'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddItemScreen), findsOneWidget);
+    expect(find.text('Navy polo added.'), findsNothing);
   });
 
   testWidgets('pending save blocks duplicate submissions and back navigation', (

@@ -93,7 +93,8 @@ test('fragrance collection, weather ranking, chosen scent persistence and deleti
   await page.keyboard.press('Tab');
   await enterText(page, page.getByRole('textbox', { name: /Fragrance name/ }), cool);
   await page.getByRole('button', { name: 'Save fragrance', exact: true }).click();
-  await expect(page.locator('flutter-view').getByText(cool, { exact: false })).toBeVisible();
+  await expect(page.locator('flutter-view').getByText(`${cool} updated.`, { exact: true })).toBeVisible();
+  await expect(page.locator('flutter-view').getByText(cool, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close fragrance', exact: true }).click();
   await enterText(page, search, '');
   await page.mouse.move(359, 0);
@@ -139,7 +140,7 @@ test('fragrance collection, weather ranking, chosen scent persistence and deleti
   await page.getByRole('button', { name: 'Close change fragrance', exact: true }).click();
   await openScents(page);
   await page.getByRole('button', { name: `${cool}, Cool, Dry`, exact: true }).click();
-  await expect(page.locator('flutter-view').getByText(cool, { exact: false })).toBeVisible();
+  await expect(page.locator('flutter-view').getByText(cool, { exact: true })).toBeVisible();
   await expect(page.locator('flutter-view').getByText('Dry cedar and sandalwood.', { exact: false })).toBeVisible();
   await page.mouse.move(359, 0);
   await page.screenshot({ path: 'artifacts/fragrance-detail-dark.png' });

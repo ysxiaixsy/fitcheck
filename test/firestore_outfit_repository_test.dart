@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fitcheck/outfits/firestore_outfit_repository.dart';
 import 'package:fitcheck/outfits/outfit_repository.dart';
+import 'package:fitcheck/planner/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'outfit_repository_test.dart' as fixtures;
@@ -251,5 +252,29 @@ void main() {
     );
     expect(database.commits, 0);
     expect(database.documents[outfitPath], isNull);
+  });
+
+  test('period outfits are separate records and each wear counts', () async {
+    await repository.saveSuggestion(
+      fixtures.suggestion(),
+      period: PlanPeriod.morning,
+    );
+    expect(database.documents[outfitPath], isNull);
+    expect(database.documents['${outfitPath}_morning']!['period'], 'morning');
+
+    // The user changed clothes: both period outfits record a wear.
+    await repository.wear(fixtures.suggestion(), period: PlanPeriod.morning);
+    await repository.wear(fixtures.suggestion(), period: PlanPeriod.evening);
+    await repository.wear(fixtures.suggestion(), period: PlanPeriod.evening);
+    expect(database.documents['${outfitPath}_morning']!['worn'], isTrue);
+    expect(database.documents['${outfitPath}_evening']!['worn'], isTrue);
+    expect(database.documents['$root/clothes/top']!['wearsSinceWash'], 2);
+
+    // An All-day plan's outfit is the day's own record.
+    await repository.saveSuggestion(
+      fixtures.suggestion(),
+      period: PlanPeriod.allDay,
+    );
+    expect(database.documents[outfitPath]!.containsKey('period'), isFalse);
   });
 }

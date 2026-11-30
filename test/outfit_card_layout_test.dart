@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_auth_gateway.dart';
 import 'support/memory_fragrance_repository.dart';
 import 'support/memory_outfit_repository.dart';
+import 'support/memory_plan_repository.dart';
 import 'support/memory_wardrobe_repository.dart';
 
 const _everyOccasion = ['school', 'work', 'church', 'date'];
@@ -194,6 +195,7 @@ void main() {
           repositoryFactory: (_) =>
               MemoryWardrobeRepository()..items.addAll([_top, _bottom, _shoes]),
           outfitRepositoryFactory: (_) => MemoryOutfitRepository(),
+          planRepositoryFactory: (_) => MemoryPlanRepository(),
           fragranceRepositoryFactory: (_) {
             final repository = MemoryFragranceRepository(
               seed: [
