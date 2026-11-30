@@ -6,8 +6,8 @@ import '../wardrobe/wardrobe_models.dart';
 import '../widgets/common.dart';
 
 abstract final class OutfitMetrics {
-  static const double tileImageHeight = 64;
-  static const double tileIllustration = 48;
+  static const double tileImageHeight = 96;
+  static const double tileIllustration = 64;
   static const double swapGlyph = 14;
   static const double optionImage = 56;
   static const double optionIllustration = 44;
@@ -27,6 +27,7 @@ class OutfitCard extends StatelessWidget {
     this.busy = false,
     this.worn = false,
     this.error,
+    this.planLine,
   });
 
   final OutfitSuggestion outfit;
@@ -35,6 +36,10 @@ class OutfitCard extends StatelessWidget {
   final VoidCallback onViewOutfit;
   final bool busy, worn;
   final String? error;
+
+  /// The plan this outfit is for, such as "Church · Morning". Shown under the
+  /// title only when a plan exists.
+  final String? planLine;
 
   @override
   Widget build(BuildContext context) {
@@ -57,8 +62,14 @@ class OutfitCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Outfit of the day', style: text.titleLarge),
-            const SizedBox(height: AppSpace.xs),
-            OutfitReason(outfit.reason),
+            if (planLine != null) ...[
+              const SizedBox(height: AppSpace.xxs),
+              Text(
+                planLine!,
+                key: const Key('outfit-plan-line'),
+                style: text.labelSmall?.copyWith(color: c.secondary),
+              ),
+            ],
             const SizedBox(height: AppSpace.md),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,6 +87,8 @@ class OutfitCard extends StatelessWidget {
                 ],
               ],
             ),
+            const SizedBox(height: AppSpace.md),
+            OutfitReason(outfit.reason),
             if (error != null) ...[
               const SizedBox(height: AppSpace.md),
               InlineMessage(error!, isError: true),
@@ -169,7 +182,7 @@ class _PieceTile extends StatelessWidget {
     return Semantics(
       button: onPressed != null,
       label:
-          '${onPressed == null ? '' : 'Swap ${item.category.label.toLowerCase()}: '}${item.name}, ${item.colorName}, ${item.laundryStatus.label}',
+          '${onPressed == null ? '' : 'Change ${item.category.label.toLowerCase()}: '}${item.name}, ${item.colorName}, ${item.laundryStatus.label}',
       onTap: onPressed,
       excludeSemantics: true,
       child: InkWell(
@@ -200,7 +213,7 @@ class _PieceTile extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       child: AppSvg(
-                        'outfit_badge_shuffle',
+                        'outfit_badge_swap',
                         color: c.primary,
                         size: OutfitMetrics.swapGlyph,
                       ),
@@ -210,22 +223,21 @@ class _PieceTile extends StatelessWidget {
             ),
             const SizedBox(height: AppSpace.sm),
             Text(
-              item.category.label,
-              style: text.labelSmall?.copyWith(color: c.secondary),
-            ),
-            const SizedBox(height: AppSpace.xxs),
-            Text(
               item.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: text.labelMedium,
             ),
             const SizedBox(height: AppSpace.xxs),
+            // Caption 12: the color word, then the category.
             Text(
-              item.colorName,
+              '${item.colorName} · ${item.category.label}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: text.bodySmall?.copyWith(color: c.secondary),
+              style: text.labelSmall?.copyWith(
+                color: c.secondary,
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ],
         ),
