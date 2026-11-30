@@ -32,7 +32,11 @@ class MemoryOutfitRepository implements OutfitRepository {
   }
 
   @override
-  Future<void> wear(OutfitSuggestion outfit, {PlanPeriod? period}) async {
+  Future<void> wear(
+    OutfitSuggestion outfit, {
+    PlanPeriod? period,
+    Set<String> planItemIds = const {},
+  }) async {
     final record = SavedOutfit.fromSuggestion(
       outfit,
       worn: true,

@@ -14,12 +14,14 @@ class TodayScreen extends StatelessWidget {
     this.readyCategories = const {},
     this.occasionName,
     this.fragrance,
+    this.planCount,
   });
   final VoidCallback onAddClothes, onAddFragrance;
   final DateTime? now;
   final Set<ClothingCategory> readyCategories;
   final String? occasionName;
   final Widget? fragrance;
+  final int Function(DateTime day)? planCount;
   @override
   Widget build(BuildContext context) {
     final colors = FitCheckColors.of(context),
@@ -34,7 +36,7 @@ class TodayScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TodayWeekStrip(date: now ?? DateTime.now()),
+          TodayWeekStrip(date: now ?? DateTime.now(), planCount: planCount),
           const SizedBox(height: AppSpace.xxl),
           SurfaceCard(
             child: Column(

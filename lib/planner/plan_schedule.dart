@@ -110,6 +110,34 @@ PlanConflict? conflicts(
   return null;
 }
 
+/// The first held day on or after [today] of each held item, for the
+/// "Saved for" tag and the laundry notice.
+Map<String, DateTime> heldDates(ItemReservations reservations, DateTime today) {
+  final from = outfitDateKey(today);
+  final result = <String, DateTime>{};
+  for (final entry in reservations.entries) {
+    final days = entry.value.where((day) => day.compareTo(from) >= 0).toList()
+      ..sort();
+    if (days.isNotEmpty) result[entry.key] = parseDateKey(days.first);
+  }
+  return result;
+}
+
+/// The plan Today shows at [now]: the period plan for the current part of the
+/// day, else the next one later today, else the last one. An All-day plan is
+/// used only when the day has no period plan.
+Plan? currentPlan(List<Plan> dayPlans, DateTime now) {
+  final periods = [
+    for (final plan in dayPlans)
+      if (plan.period != PlanPeriod.allDay) plan,
+  ]..sort(comparePlans);
+  if (periods.isEmpty) return dayPlans.firstOrNull;
+  final current = PlanPeriod.at(now);
+  return periods.where((plan) => plan.period == current).firstOrNull ??
+      periods.where((plan) => plan.period.index > current.index).firstOrNull ??
+      periods.last;
+}
+
 /// Holds each plan's chosen clothes for its next occurrence on or after
 /// [today], once that day is within [reservationWindowDays] days. A repeating
 /// plan holds its items only in the week before each of its days.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../outfits/outfit_picker.dart';
+import '../planner/saved_for_tag.dart';
 import '../theme/fitcheck_theme.dart';
 import '../wardrobe/wardrobe_models.dart';
 import '../wardrobe/wardrobe_screen.dart';
@@ -265,8 +266,12 @@ class ViewOutfitScreen extends StatefulWidget {
     this.worn = false,
     this.updates,
     this.resolveOutfit,
+    this.savedFor = const {},
   });
   final OutfitSuggestion outfit;
+
+  /// Items held for a plan, by ID, with the plan day they are saved for.
+  final Map<String, DateTime> savedFor;
   final Future<void> Function()? onWear;
   final bool worn;
   final Listenable? updates;
@@ -358,7 +363,7 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
               OutfitReason(outfit.reason),
               const SizedBox(height: AppSpace.md),
               for (final item in outfit.pieces) ...[
-                _OutfitDetail(item: item),
+                _OutfitDetail(item: item, savedFor: widget.savedFor[item.id]),
                 const SizedBox(height: AppSpace.md),
               ],
             ],
@@ -412,8 +417,9 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
 }
 
 class _OutfitDetail extends StatelessWidget {
-  const _OutfitDetail({required this.item});
+  const _OutfitDetail({required this.item, this.savedFor});
   final ClothingItem item;
+  final DateTime? savedFor;
 
   @override
   Widget build(BuildContext context) {
@@ -441,15 +447,20 @@ class _OutfitDetail extends StatelessWidget {
           style: text.bodySmall?.copyWith(color: c.secondary),
         ),
         const SizedBox(height: AppSpace.xs),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: LaundryBadge(status: item.laundryStatus),
+        Wrap(
+          spacing: AppSpace.xs,
+          runSpacing: AppSpace.xs,
+          children: [
+            LaundryBadge(status: item.laundryStatus),
+            if (savedFor != null) SavedForTag(date: savedFor!),
+          ],
         ),
       ],
     );
     return Semantics(
       label:
-          '${item.category.label}: ${item.name}, ${item.colorName}, ${item.formality.label}, ${item.laundryStatus.label}',
+          '${item.category.label}: ${item.name}, ${item.colorName}, ${item.formality.label}, ${item.laundryStatus.label}'
+          '${savedFor == null ? '' : ', ${savedForLabel(savedFor!)}'}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {

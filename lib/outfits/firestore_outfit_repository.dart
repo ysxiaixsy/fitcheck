@@ -83,7 +83,11 @@ class FirestoreOutfitRepository implements OutfitRepository {
   }
 
   @override
-  Future<void> wear(OutfitSuggestion outfit, {PlanPeriod? period}) async {
+  Future<void> wear(
+    OutfitSuggestion outfit, {
+    PlanPeriod? period,
+    Set<String> planItemIds = const {},
+  }) async {
     final worn = SavedOutfit.fromSuggestion(outfit, worn: true, period: period);
     _requireToday(worn.date, _clock());
     final reference = _daily(worn.date, worn.period);
@@ -131,7 +135,8 @@ class FirestoreOutfitRepository implements OutfitRepository {
               item.wearsSinceWash < 0 ||
               item.washAfterWears < 1 ||
               item.washAfterWears > 3 ||
-              !item.occasionIds.contains(worn.occasionId)) {
+              (!item.occasionIds.contains(worn.occasionId) &&
+                  !planItemIds.contains(item.id))) {
             throw const OutfitFailure(
               'One of these items changed. Refresh your outfit.',
             );

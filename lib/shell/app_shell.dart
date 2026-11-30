@@ -76,7 +76,7 @@ class _AppShellState extends State<AppShell> {
     _plans = PlanStore(
       widget.planRepositoryFactory?.call(widget.user.id) ??
           FirestorePlanRepository(widget.user.id),
-    );
+    )..addListener(_refresh);
     _weatherService = widget.weatherServiceFactory?.call() ?? WeatherService();
     _weather = WeatherStore(service: _weatherService, repository: fragrances)
       ..addListener(_refresh);
@@ -92,6 +92,7 @@ class _AppShellState extends State<AppShell> {
     _store.dispose();
     _fragrances.removeListener(_refresh);
     _fragrances.dispose();
+    _plans.removeListener(_refresh);
     _plans.dispose();
     _weather.removeListener(_refresh);
     _weather.dispose();
@@ -138,11 +139,15 @@ class _AppShellState extends State<AppShell> {
         onAddClothes: _addItem,
         onAddFragrance: _addFragrance,
         showFragranceInEmpty: _fragrances.items.isNotEmpty,
-        fragrance: TodayFragrance(
+        plans: _plans,
+        fragranceBuilder: (plan) => TodayFragrance(
           fragrances: _fragrances,
           weather: _weather,
           onAdd: _addFragrance,
+          plannedFragranceId: plan?.fragranceId,
         ),
+        // TODO(phase5): open the Wardrobe with the To wash filter on.
+        onViewToWash: () => setState(() => _index = 1),
       ),
       WardrobeScreen(
         view: _wardrobeView,

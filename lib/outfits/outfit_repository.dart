@@ -203,5 +203,11 @@ final class SavedOutfit {
 abstract interface class OutfitRepository {
   Stream<SavedOutfit?> watchDate(DateTime date, {PlanPeriod? period});
   Future<void> saveSuggestion(OutfitSuggestion outfit, {PlanPeriod? period});
-  Future<void> wear(OutfitSuggestion outfit, {PlanPeriod? period});
+
+  /// [planItemIds] are a plan's chosen clothes; they may lack the occasion.
+  Future<void> wear(
+    OutfitSuggestion outfit, {
+    PlanPeriod? period,
+    Set<String> planItemIds = const {},
+  });
 }

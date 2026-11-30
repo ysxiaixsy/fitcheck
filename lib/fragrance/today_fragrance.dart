@@ -73,10 +73,15 @@ class TodayFragrance extends StatefulWidget {
     required this.fragrances,
     required this.weather,
     required this.onAdd,
+    this.plannedFragranceId,
   });
   final FragranceStore fragrances;
   final WeatherStore weather;
   final VoidCallback onAdd;
+
+  /// The fragrance chosen in today's plan. It is shown when the user has not
+  /// chosen one for today, with the reason "Chosen in your plan."
+  final String? plannedFragranceId;
   @override
   State<TodayFragrance> createState() => _TodayFragranceState();
 }
@@ -115,11 +120,20 @@ class _TodayFragranceState extends State<TodayFragrance>
     builder: (context, _) {
       final fragrances = widget.fragrances, weather = widget.weather;
       final ranked = _ranked(fragrances, weather);
-      final selected =
-          ranked
-              .where((item) => item.fragrance.id == fragrances.selectedId)
-              .firstOrNull ??
-          ranked.firstOrNull;
+      final planned = fragrances.selectedId == null
+          ? fragrances.items
+                .where((item) => item.id == widget.plannedFragranceId)
+                .firstOrNull
+          : null;
+      final selected = planned != null
+          ? (fragrance: planned, reason: 'Chosen in your plan.')
+          : switch (ranked
+                    .where((item) => item.fragrance.id == fragrances.selectedId)
+                    .firstOrNull ??
+                ranked.firstOrNull) {
+              final item? => (fragrance: item.fragrance, reason: item.reason),
+              null => null,
+            };
       final c = FitCheckColors.of(context), text = Theme.of(context).textTheme;
       final loading = fragrances.loading || fragrances.pickLoading;
       return SurfaceCard(
@@ -140,6 +154,7 @@ class _TodayFragranceState extends State<TodayFragrance>
                       builder: (_) => ChangeFragranceSheet(
                         fragrances: fragrances,
                         weather: weather,
+                        currentId: selected.fragrance.id,
                       ),
                     ),
                     child: const Text('Change'),
@@ -160,7 +175,9 @@ class _TodayFragranceState extends State<TodayFragrance>
                 onPressed: widget.onAdd,
                 child: const Text('Add a fragrance'),
               ),
-            ] else if (weather.loading && weather.observation == null)
+            ] else if (selected == null &&
+                weather.loading &&
+                weather.observation == null)
               const Padding(
                 padding: EdgeInsets.all(AppSpace.md),
                 child: Text('Loading your weather…'),
@@ -248,9 +265,13 @@ class ChangeFragranceSheet extends StatefulWidget {
     super.key,
     required this.fragrances,
     required this.weather,
+    this.currentId,
   });
   final FragranceStore fragrances;
   final WeatherStore weather;
+
+  /// The fragrance Today shows; selected first when no choice is saved.
+  final String? currentId;
   @override
   State<ChangeFragranceSheet> createState() => _ChangeFragranceSheetState();
 }
@@ -265,6 +286,7 @@ class _ChangeFragranceSheetState extends State<ChangeFragranceSheet> {
     _dateKey = widget.fragrances.dateKey;
     _selected =
         widget.fragrances.selectedId ??
+        widget.currentId ??
         _ranked(widget.fragrances, widget.weather).firstOrNull?.fragrance.id;
   }
 

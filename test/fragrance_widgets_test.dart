@@ -68,6 +68,7 @@ void main() {
     WidgetTester tester, {
     bool dark = false,
     double scale = 1,
+    String? plannedId,
   }) async {
     if (!initialized) {
       fragrances = FragranceStore(repository, clock: () => now);
@@ -96,6 +97,7 @@ void main() {
               fragrances: fragrances,
               weather: weather,
               onAdd: () {},
+              plannedFragranceId: plannedId,
             ),
           ),
         ),
@@ -144,6 +146,27 @@ void main() {
       expect(find.text('Fresh morning'), findsOneWidget);
     },
   );
+
+  testWidgets('the plan fragrance is shown until the user chooses another', (
+    tester,
+  ) async {
+    await pump(tester, plannedId: 'cool');
+    expect(find.text('Evening amber'), findsOneWidget);
+    expect(find.text('Chosen in your plan.'), findsOneWidget);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('fragrance-option-cool'))),
+      isSemantics(isSelected: true),
+    );
+    await tester.tap(find.byKey(const ValueKey('fragrance-option-warm')));
+    await tester.pump();
+    await tester.tap(find.text('Use this fragrance'));
+    await tester.pumpAndSettle();
+    expect(repository.picks.values.single.fragranceId, 'warm');
+    expect(find.text('Fresh morning'), findsOneWidget);
+    expect(find.text('Chosen in your plan.'), findsNothing);
+  });
 
   testWidgets(
     'save failure remains inline and cannot duplicate a pending save',
