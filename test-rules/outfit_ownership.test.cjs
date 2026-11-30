@@ -6,7 +6,9 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, getDoc, updateDoc, deleteDoc } = require('firebase/firestore');
+const {
+  doc, setDoc, getDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, Timestamp,
+} = require('firebase/firestore');
 
 let env;
 const ownerId = `outfit-owner-${randomUUID()}`;
@@ -19,6 +21,15 @@ const suggestion = {
   reason: 'Clean pieces for school.',
   worn: false,
 };
+
+// What wear() stores for undo: each piece's lastWorn before and count after.
+const undo = {
+  'navy-polo': { lastWorn: null, wearsSinceWash: 1 },
+  'black-trousers': { lastWorn: '2026-11-01T08:00:00.000Z', wearsSinceWash: 2 },
+  'white-sneakers': { lastWorn: null, wearsSinceWash: 1 },
+};
+const wearNow = () => ({ worn: true, wornAt: serverTimestamp(), undo });
+const undoWear = { worn: false, wornAt: deleteField(), undo: deleteField() };
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -103,7 +114,7 @@ test('recording an outfit as worn prevents reverting, replacing, or deleting it'
   const owner = env.authenticatedContext(ownerId).firestore();
   const reference = outfit(owner);
   await assertSucceeds(setDoc(reference, suggestion));
-  await assertSucceeds(updateDoc(reference, { worn: true }));
+  await assertSucceeds(updateDoc(reference, wearNow()));
   await assertSucceeds(getDoc(reference));
   await assertFails(updateDoc(reference, { worn: false }));
   await assertFails(updateDoc(reference, { topId: 'another-top' }));
@@ -111,7 +122,8 @@ test('recording an outfit as worn prevents reverting, replacing, or deleting it'
   await assertFails(updateDoc(reference, { shoesId: 'another-pair' }));
   await assertFails(updateDoc(reference, { occasionId: 'work' }));
   await assertFails(updateDoc(reference, { reason: 'Another reason.' }));
-  await assertFails(setDoc(reference, suggestion));
+  // Writing the same outfit back unworn is an undo; another outfit is not.
+  await assertFails(setDoc(reference, { ...suggestion, topId: 'another-top' }));
   await assertFails(deleteDoc(reference));
 });
 
@@ -136,7 +148,76 @@ test('period outfits use a suffixed ID that matches their date and period', asyn
     await assertFails(setDoc(outfit(owner, id), record));
   }
   const worn = outfit(owner, '2026-11-05_morning');
-  await assertSucceeds(updateDoc(worn, { worn: true }));
+  await assertSucceeds(updateDoc(worn, wearNow()));
   await assertFails(updateDoc(worn, { topId: 'another-top' }));
   await assertFails(deleteDoc(worn));
+});
+
+test('a worn write records the server time and valid undo data', async () => {
+  const owner = env.authenticatedContext(ownerId).firestore();
+  const reference = outfit(owner, '2026-11-08');
+  const record = { ...suggestion, date: '2026-11-08' };
+  await assertSucceeds(setDoc(reference, record));
+  for (const change of [
+    { worn: true },
+    { worn: true, undo },
+    { worn: true, wornAt: Timestamp.fromMillis(Date.now() - 60000), undo },
+    { worn: true, wornAt: serverTimestamp(), undo: { 'navy-polo': undo['navy-polo'] } },
+    { worn: true, wornAt: serverTimestamp(), undo: { ...undo, 'navy-polo': { lastWorn: null, wearsSinceWash: 0 } } },
+    { worn: true, wornAt: serverTimestamp(), undo: { ...undo, 'navy-polo': { lastWorn: 5, wearsSinceWash: 1 } } },
+    { worn: false, wornAt: serverTimestamp() },
+    { undo },
+  ]) {
+    await assertFails(updateDoc(reference, change));
+  }
+  // Creating a record already worn follows the same rule.
+  await assertFails(setDoc(outfit(owner, '2026-11-09'), { ...suggestion, date: '2026-11-09', worn: true }));
+  await assertSucceeds(setDoc(outfit(owner, '2026-11-09'), {
+    ...suggestion, date: '2026-11-09', worn: true, wornAt: serverTimestamp(), undo,
+  }));
+  await assertSucceeds(updateDoc(reference, wearNow()));
+});
+
+test('a wear can be undone once, by its owner, within 24 hours', async () => {
+  const owner = env.authenticatedContext(ownerId).firestore();
+  const other = env.authenticatedContext('outfit-other').firestore();
+  const hoursAgo = hours => Timestamp.fromMillis(Date.now() - hours * 3600 * 1000);
+  async function seedWorn(id, wornAt, extra = {}) {
+    await env.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), `users/${ownerId}/outfits/${id}`), {
+        ...suggestion, date: id.slice(0, 10), worn: true, wornAt, undo, ...extra,
+      });
+    });
+    return outfit(owner, id);
+  }
+
+  const recent = await seedWorn('2026-11-10', hoursAgo(1));
+  await assertFails(updateDoc(outfit(other, '2026-11-10'), undoWear));
+  for (const change of [
+    { topId: 'another-top' }, { bottomId: 'another-bottom' }, { shoesId: 'another-pair' },
+    { occasionId: 'work' }, { reason: 'Another reason.' }, { date: '2026-11-11' },
+  ]) {
+    await assertFails(updateDoc(recent, { ...undoWear, ...change }));
+  }
+  await assertFails(updateDoc(recent, { worn: false }));
+  await assertFails(deleteDoc(recent));
+  await assertSucceeds(updateDoc(recent, undoWear));
+  // Unworn again: editable, wearable, and deletable like any suggestion.
+  await assertSucceeds(updateDoc(recent, { topId: 'blue-shirt' }));
+  await assertSucceeds(deleteDoc(recent));
+
+  const morning = await seedWorn('2026-11-10_morning', hoursAgo(2), { period: 'morning' });
+  await assertSucceeds(updateDoc(morning, undoWear));
+
+  const old = await seedWorn('2026-11-12', hoursAgo(25));
+  await assertFails(updateDoc(old, undoWear));
+  await assertFails(deleteDoc(old));
+
+  // Records worn before undo existed have no wornAt and stay worn.
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `users/${ownerId}/outfits/2026-11-13`), {
+      ...suggestion, date: '2026-11-13', worn: true,
+    });
+  });
+  await assertFails(updateDoc(outfit(owner, '2026-11-13'), { worn: false }));
 });

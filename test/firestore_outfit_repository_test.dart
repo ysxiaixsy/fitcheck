@@ -10,6 +10,9 @@ import 'outfit_repository_test.dart' as fixtures;
 /// Transactions stage writes, reject reads after writes, and can retry once.
 class MemoryFirestore extends Fake implements FirebaseFirestore {
   final documents = <String, Map<String, dynamic>>{};
+
+  /// What `FieldValue.serverTimestamp()` resolves to on commit.
+  DateTime serverTime = DateTime(2026, 11, 2, 8);
   void Function()? beforeRetry;
   int commits = 0;
 
@@ -79,6 +82,15 @@ class MemoryTransaction extends Fake implements Transaction {
   final MemoryFirestore database;
   final pending = <String, Map<String, dynamic>>{};
 
+  /// Applies the sentinels the repository uses, as Firestore would.
+  Map<String, dynamic> _resolve(Map<String, dynamic> data) => {
+    for (final MapEntry(:key, :value) in data.entries)
+      if (value != FieldValue.delete())
+        key: value == FieldValue.serverTimestamp()
+            ? Timestamp.fromDate(database.serverTime)
+            : value,
+  };
+
   @override
   Future<DocumentSnapshot<T>> get<T extends Object?>(
     DocumentReference<T> reference,
@@ -97,16 +109,16 @@ class MemoryTransaction extends Fake implements Transaction {
     T data, [
     SetOptions? options,
   ]) {
-    pending[reference.path] = Map<String, dynamic>.from(data as Map);
+    pending[reference.path] = _resolve(Map<String, dynamic>.from(data as Map));
     return this;
   }
 
   @override
   Transaction update(DocumentReference reference, Map<Object, Object?> data) {
-    pending[reference.path] = {
+    pending[reference.path] = _resolve({
       ...database.documents[reference.path]!,
       for (final entry in data.entries) entry.key as String: entry.value,
-    };
+    });
     return this;
   }
 }
@@ -276,5 +288,127 @@ void main() {
       period: PlanPeriod.allDay,
     );
     expect(database.documents[outfitPath]!.containsKey('period'), isFalse);
+  });
+
+  group('undo wear', () {
+    const earlier = '2026-10-30T07:00:00.000Z';
+    Map<String, dynamic> item(String id) =>
+        database.documents['$root/clothes/$id']!;
+
+    setUp(() {
+      item('top')
+        ..['wearsSinceWash'] = 1
+        ..['lastWorn'] = earlier;
+    });
+
+    test(
+      'restores counts and last-worn dates and unwears the outfit',
+      () async {
+        await repository.wear(fixtures.suggestion());
+        final worn = database.documents[outfitPath]!;
+        expect(worn['wornAt'], Timestamp.fromDate(database.serverTime));
+        expect(worn['undo'], {
+          'top': {'lastWorn': earlier, 'wearsSinceWash': 2},
+          'bottom': {'lastWorn': null, 'wearsSinceWash': 1},
+          'shoes': {'lastWorn': null, 'wearsSinceWash': 1},
+        });
+        final saved = SavedOutfit.fromMap(worn, expectedId: '2026-11-02');
+        expect(saved.canUndo, isTrue);
+        expect(saved.wornAt, database.serverTime);
+
+        await repository.undoWear(now);
+        expect(item('top')['wearsSinceWash'], 1);
+        expect(item('top')['lastWorn'], earlier);
+        expect(item('bottom')['wearsSinceWash'], 0);
+        expect(item('bottom')['lastWorn'], isNull);
+        final undone = database.documents[outfitPath]!;
+        expect(undone['worn'], isFalse);
+        expect(undone.containsKey('wornAt'), isFalse);
+        expect(undone.containsKey('undo'), isFalse);
+        expect(undone['topId'], 'top');
+
+        // The same outfit can be worn again and counts once.
+        await repository.wear(fixtures.suggestion());
+        expect(item('top')['wearsSinceWash'], 2);
+      },
+    );
+
+    test(
+      'a piece changed since the wear blocks undo and changes nothing',
+      () async {
+        await repository.wear(fixtures.suggestion());
+        for (final change in <void Function()>[
+          () => item('top')['wearsSinceWash'] = 0, // Marked washed.
+          () => database.documents.remove('$root/clothes/shoes'),
+        ]) {
+          change();
+          final before = {
+            for (final MapEntry(:key, :value) in database.documents.entries)
+              key: Map<String, dynamic>.from(value),
+          };
+          final commits = database.commits;
+          await expectLater(
+            repository.undoWear(now),
+            throwsA(
+              isA<OutfitFailure>().having(
+                (error) => error.message,
+                'message',
+                undoChangedMessage,
+              ),
+            ),
+          );
+          expect(database.documents, before);
+          expect(database.commits, commits);
+        }
+      },
+    );
+
+    test('only today, and only records that hold undo data', () async {
+      await repository.wear(fixtures.suggestion());
+      final tomorrow = FirestoreOutfitRepository(
+        'owner',
+        database: database,
+        clock: () => now.add(const Duration(days: 1)),
+      );
+      await expectLater(tomorrow.undoWear(now), throwsA(isA<OutfitFailure>()));
+      expect(database.documents[outfitPath]!['worn'], isTrue);
+
+      database.documents[outfitPath] = {...fixtures.savedData(), 'worn': true};
+      await expectLater(
+        repository.undoWear(now),
+        throwsA(
+          isA<OutfitFailure>().having(
+            (error) => error.message,
+            'message',
+            'This wear can’t be undone.',
+          ),
+        ),
+      );
+    });
+
+    test('an unworn or missing record is left alone', () async {
+      await repository.undoWear(now);
+      expect(database.documents[outfitPath], isNull);
+      await repository.saveSuggestion(fixtures.suggestion());
+      await repository.undoWear(now);
+      expect(database.documents[outfitPath]!['worn'], isFalse);
+      expect(item('top')['wearsSinceWash'], 1);
+    });
+
+    test('undoing one period outfit leaves the others worn', () async {
+      // Room for two more wears before the top needs washing.
+      item('top')['washAfterWears'] = 3;
+      await repository.wear(fixtures.suggestion(), period: PlanPeriod.morning);
+      await repository.wear(fixtures.suggestion(), period: PlanPeriod.evening);
+      expect(item('top')['wearsSinceWash'], 3);
+      await repository.undoWear(now, period: PlanPeriod.evening);
+      expect(database.documents['${outfitPath}_evening']!['worn'], isFalse);
+      expect(database.documents['${outfitPath}_morning']!['worn'], isTrue);
+      expect(item('top')['wearsSinceWash'], 2);
+      // Undoing the morning wear now would hide the evening undo's change.
+      await repository.undoWear(now, period: PlanPeriod.morning);
+      expect(item('top')['wearsSinceWash'], 1);
+      expect(item('top')['lastWorn'], earlier);
+    });
   });
 }

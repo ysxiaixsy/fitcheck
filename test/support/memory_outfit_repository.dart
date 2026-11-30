@@ -37,12 +37,54 @@ class MemoryOutfitRepository implements OutfitRepository {
     PlanPeriod? period,
     Set<String> planItemIds = const {},
   }) async {
-    final record = SavedOutfit.fromSuggestion(
-      outfit,
+    wearCalls++;
+    final plain = SavedOutfit.fromSuggestion(outfit, period: period);
+    if (_records[plain.recordId]?.worn == true) return;
+    final record = SavedOutfit(
+      date: plain.date,
+      topId: plain.topId,
+      bottomId: plain.bottomId,
+      shoesId: plain.shoesId,
+      occasionId: plain.occasionId,
+      reason: plain.reason,
+      period: plain.period,
       worn: true,
-      period: period,
+      wornAt: DateTime.now(),
+      undo: {
+        for (final item in outfit.pieces)
+          item.id: WearUndo(
+            lastWorn: item.lastWorn?.toUtc().toIso8601String(),
+            wearsSinceWash: item.wearsSinceWash + 1,
+          ),
+      },
     );
-    if (_records[record.recordId]?.worn == true) return;
+    _records[record.recordId] = record;
+    _events.add(record);
+  }
+
+  /// Set to make the next [undoWear] fail with this message.
+  String? undoFailure;
+  int wearCalls = 0, undoCalls = 0;
+
+  @override
+  Future<void> undoWear(DateTime date, {PlanPeriod? period}) async {
+    undoCalls++;
+    final failure = undoFailure;
+    if (failure != null) {
+      undoFailure = null;
+      throw OutfitFailure(failure);
+    }
+    final worn = _records[outfitRecordId(date, period)];
+    if (worn == null || !worn.worn) return;
+    final record = SavedOutfit(
+      date: worn.date,
+      topId: worn.topId,
+      bottomId: worn.bottomId,
+      shoesId: worn.shoesId,
+      occasionId: worn.occasionId,
+      reason: worn.reason,
+      period: worn.period,
+    );
     _records[record.recordId] = record;
     _events.add(record);
   }
