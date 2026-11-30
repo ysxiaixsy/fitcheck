@@ -51,7 +51,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
-  Future<void> pumpCard(WidgetTester tester, {String? planLine}) async {
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    String? planLine,
+    bool worn = false,
+  }) async {
     viewport(tester);
     await tester.pumpWidget(
       MaterialApp(
@@ -69,6 +73,7 @@ void main() {
                 reason: 'For Church with matching casual pieces.',
               ),
               planLine: planLine,
+              worn: worn,
               onWear: () {},
               onSwapAll: () {},
               onSwapItem: (_) {},
@@ -147,6 +152,27 @@ void main() {
     );
     semantics.dispose();
   });
+
+  // The browser test finds the card by this name, worn or not.
+  for (final worn in [false, true]) {
+    testWidgets('card name is the title, then the reason (worn: $worn)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpCard(tester, worn: worn);
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'^Outfit of the day\nFor Church with matching casual'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^(Change top: )?${_top.name}, ')),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+  }
 
   for (final scale in [1.0, 2.0]) {
     testWidgets('Today fits 360 × 800 at ${(scale * 100).round()} % text', (

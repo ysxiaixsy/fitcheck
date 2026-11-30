@@ -179,7 +179,10 @@ class _PieceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = FitCheckColors.of(context);
     final text = Theme.of(context).textTheme;
+    // Its own node even when it can't be tapped (a worn outfit), so the
+    // card's name stays the title and reason.
     return Semantics(
+      container: true,
       button: onPressed != null,
       label:
           '${onPressed == null ? '' : 'Change ${item.category.label.toLowerCase()}: '}${item.name}, ${item.colorName}, ${item.laundryStatus.label}',
