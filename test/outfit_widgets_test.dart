@@ -104,7 +104,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.bySemanticsLabel('Swap top: Navy polo, Navy blue, Clean'),
+        find.bySemanticsLabel('Change top: Navy polo, Navy blue, Clean'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const ValueKey('outfit-item-top')));

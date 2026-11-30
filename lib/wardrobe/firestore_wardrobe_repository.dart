@@ -2,9 +2,23 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'wardrobe_models.dart';
 import 'wardrobe_repository.dart';
+
+/// Reads a clothing document. [localAddTime] stands in for a `createdAt`
+/// server timestamp that is still pending (it reads as null until then).
+@visibleForTesting
+ClothingItem readClothing(
+  String id,
+  Map<String, dynamic> data,
+  DateTime? localAddTime,
+) => ClothingItem.fromMap(id, {
+  ...data,
+  if (data['createdAt'] == null && localAddTime != null)
+    'createdAt': localAddTime,
+});
 
 class FirestoreWardrobeRepository implements WardrobeRepository {
   FirestoreWardrobeRepository(
@@ -17,18 +31,21 @@ class FirestoreWardrobeRepository implements WardrobeRepository {
        _storage = storage ?? FirebaseStorage.instance;
   final DocumentReference<Map<String, dynamic>> _root;
   final FirebaseStorage _storage;
+
+  /// Local add times for items this session created. A pending server
+  /// timestamp reads as null, so these keep a new item first until it lands.
+  final _localAddTimes = <String, DateTime>{};
+
+  /// Unsorted; the Wardrobe screen applies the user's chosen sort.
   @override
   Stream<List<ClothingItem>> watchItems() => _root
       .collection('clothes')
       .snapshots()
       .map(
-        (snapshot) =>
-            snapshot.docs
-                .map((doc) => ClothingItem.fromMap(doc.id, doc.data()))
-                .toList()
-              ..sort(
-                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-              ),
+        (snapshot) => [
+          for (final doc in snapshot.docs)
+            readClothing(doc.id, doc.data(), _localAddTimes[doc.id]),
+        ],
       );
   @override
   Stream<List<Occasion>> watchOccasions() =>
@@ -72,8 +89,13 @@ class FirestoreWardrobeRepository implements WardrobeRepository {
         washAfterWears: draft.washAfterWears,
         photoUrl: url,
       );
-      await doc.set(item.toMap());
+      _localAddTimes[doc.id] = DateTime.now();
+      await doc.set({
+        ...item.toMap(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     } catch (error) {
+      _localAddTimes.remove(doc.id);
       if (upload != null) {
         try {
           await upload.delete();

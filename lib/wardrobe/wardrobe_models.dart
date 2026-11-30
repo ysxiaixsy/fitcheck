@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+
 enum ClothingCategory {
   top('Top', 'Tops'),
   bottom('Bottom', 'Bottoms'),
@@ -49,6 +51,7 @@ class ClothingItem {
     this.wearsSinceWash = 0,
     this.lastWorn,
     this.photoUrl,
+    this.createdAt,
   });
   final String id, name, colorName;
   final ClothingCategory category;
@@ -58,6 +61,9 @@ class ClothingItem {
   final int washAfterWears, wearsSinceWash;
   final DateTime? lastWorn;
   final String? photoUrl;
+
+  /// When the item was added. Null for items saved before this field existed.
+  final DateTime? createdAt;
   LaundryStatus get laundryStatus => !tracksLaundry || wearsSinceWash == 0
       ? LaundryStatus.clean
       : wearsSinceWash >= washAfterWears
@@ -74,6 +80,7 @@ class ClothingItem {
     'wearsSinceWash': wearsSinceWash,
     'lastWorn': lastWorn?.toIso8601String(),
     'photoUrl': photoUrl,
+    if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
   };
   factory ClothingItem.fromMap(String id, Map<String, dynamic> data) =>
       ClothingItem(
@@ -90,6 +97,12 @@ class ClothingItem {
             ? null
             : DateTime.parse(data['lastWorn'] as String),
         photoUrl: data['photoUrl'] as String?,
+        createdAt: switch (data['createdAt']) {
+          null => null,
+          final Timestamp value => value.toDate(),
+          final DateTime value => value,
+          final value => throw FormatException('Invalid createdAt: $value'),
+        },
       );
 }
 

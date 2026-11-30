@@ -7,7 +7,7 @@ service cloud.firestore {
       return d.keys().hasAll(['name', 'colorName', 'category', 'formality', 'occasionIds',
           'tracksLaundry', 'washAfterWears', 'wearsSinceWash', 'lastWorn', 'photoUrl'])
         && d.keys().hasOnly(['name', 'colorName', 'category', 'formality', 'occasionIds',
-          'tracksLaundry', 'washAfterWears', 'wearsSinceWash', 'lastWorn', 'photoUrl'])
+          'tracksLaundry', 'washAfterWears', 'wearsSinceWash', 'lastWorn', 'photoUrl', 'createdAt'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.colorName is string && d.colorName.size() > 0 && d.colorName.size() <= 60
         && d.category in ['top', 'bottom', 'shoes']
@@ -21,7 +21,12 @@ service cloud.firestore {
     }
     match /users/{uid}/clothes/{id} {
       allow read, delete: if owner(uid);
-      allow create, update: if owner(uid) && validClothing();
+      // createdAt is the server time on create and never changes. Items saved
+      // before the field existed stay valid without it.
+      allow create: if owner(uid) && validClothing()
+        && request.resource.data.get('createdAt', null) == request.time;
+      allow update: if owner(uid) && validClothing()
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
     }
     match /users/{uid}/occasions/{id} {
       allow read, delete: if owner(uid);

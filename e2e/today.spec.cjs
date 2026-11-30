@@ -24,7 +24,7 @@ async function addItem(page, item) {
 }
 
 function swapLabel(item) {
-  return `Swap ${item.category.toLowerCase()}: ${item.name}, ${item.color}, Clean`;
+  return `Change ${item.category.toLowerCase()}: ${item.name}, ${item.color}, Clean`;
 }
 
 async function authenticatedWardrobe(request, email, password) {
@@ -72,7 +72,7 @@ test('Today swaps, full outfit details and one persisted daily wear', async ({ p
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   const reason = page.getByRole('group', { name: /^Outfit of the day For School with matching casual pieces\./ });
   await expect(reason).toBeVisible();
-  const topButton = page.getByRole('button', { name: /^Swap top: / });
+  const topButton = page.getByRole('button', { name: /^Change top: / });
   await expect(topButton).toBeVisible();
   const current = await page.getByRole('button', {
     name: swapLabel(tops[0]), exact: true,

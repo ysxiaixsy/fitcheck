@@ -6,6 +6,12 @@ import 'fragrance.dart';
 import 'fragrance_form.dart';
 import 'fragrance_repository.dart';
 
+/// Whether [item] matches the Wardrobe search text.
+bool fragranceMatches(Fragrance item, String query) =>
+    '${item.name} ${item.scentNotes ?? ''} ${item.temperatureBand.label} ${item.humidityBand.label}'
+        .toLowerCase()
+        .contains(query.trim().toLowerCase());
+
 class FragranceCollection extends StatelessWidget {
   const FragranceCollection({
     super.key,
@@ -23,14 +29,8 @@ class FragranceCollection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = FitCheckColors.of(context);
     final text = Theme.of(context).textTheme;
-    final search = query.trim().toLowerCase();
     final visible = items
-        .where(
-          (item) =>
-              '${item.name} ${item.scentNotes ?? ''} ${item.temperatureBand.label} ${item.humidityBand.label}'
-                  .toLowerCase()
-                  .contains(search),
-        )
+        .where((item) => fragranceMatches(item, query))
         .toList();
     return Stack(
       children: [

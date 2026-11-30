@@ -11,7 +11,8 @@ The SVGs in `icons/` and `illustrations/` were exported through the Figma MCP fr
 | `icons/search.svg` | Wardrobe, node `115:259` |
 | `icons/previous.svg`, `next.svg` | Planner, node `115:315` |
 | `icons/close.svg`, `camera.svg` | Add item, node `115:281` |
-| `icons/outfit_badge_shuffle.svg`, `outfit_shuffle.svg`, `outfit_sparkles.svg` | Today, frame `115:44` |
+| `icons/outfit_shuffle.svg`, `outfit_sparkles.svg` | Today, frame `115:44` |
+| `icons/outfit_badge_swap.svg` | Not from Figma: drawn for the per-item Change badge (two opposite arrows), matching the 14 px badge glyph it replaces. Planner update phase 6 (HE 1.4) |
 | `icons/outfit_check.svg` | Wear this action in Today and View outfit, frames `115:44` and `115:154` |
 | `icons/outfit_selected_check.svg` | Swap top selection, frame `115:92` |
 | `illustrations/scent.svg`, `icons/droplet.svg`, `icons/weather.svg` | Fragrance card, Change fragrance, and weather chip, frame `115:197` |
