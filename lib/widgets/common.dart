@@ -125,7 +125,7 @@ class InlineNotice extends StatelessWidget {
 }
 
 /// Confirms a successful save, change, or delete with a floating snackbar
-/// (4 seconds) and announces it to screen readers. Errors stay inline on the
+/// (4 seconds, or [duration]) and announces it to screen readers. Errors stay inline on the
 /// page instead ("Status in place"). The optional action is a 48 px tall
 /// text button that also closes the snackbar.
 void showSaved(
@@ -133,6 +133,7 @@ void showSaved(
   String message, {
   String? actionLabel,
   VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 4),
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
@@ -143,7 +144,7 @@ void showSaved(
     ..showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 4),
+        duration: duration,
         backgroundColor: c.primary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),

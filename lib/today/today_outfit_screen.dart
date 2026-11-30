@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../outfits/outfit_picker.dart';
@@ -55,7 +56,12 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   StreamSubscription<SavedOutfit?>? _subscription;
   Timer? _dayTimer;
   late DateTime _date;
-  SavedOutfit? _saved;
+
+  /// The watched outfit record. A notifier, so View outfit follows a wear or
+  /// an undo made from Today's snackbar.
+  final _savedRecord = ValueNotifier<SavedOutfit?>(null);
+  SavedOutfit? get _saved => _savedRecord.value;
+  set _saved(SavedOutfit? value) => _savedRecord.value = value;
   OutfitSuggestion? _pendingOutfit;
   bool _waiting = true, _busy = false;
   int _generation = 0;
@@ -154,6 +160,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     widget.wardrobe.removeListener(_refresh);
     widget.plans?.removeListener(_plansChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _savedRecord.dispose();
     super.dispose();
   }
 
@@ -327,6 +334,9 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         showSaved(
           context,
           'Outfit logged. ${outfit.pieces.length} items marked worn.',
+          actionLabel: 'Undo',
+          onAction: _undoWearFromCard,
+          duration: _undoTime,
         );
       }
     } finally {
@@ -336,6 +346,75 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
           _pendingOutfit = null;
         });
       }
+    }
+  }
+
+  /// How long a snackbar with Undo stays.
+  static const _undoTime = Duration(seconds: 10);
+
+  /// Reverses today's wear of the watched record and confirms it. Throws
+  /// [OutfitFailure] with a message to show inline.
+  Future<void> _undoWear() async {
+    // The snackbar's Undo can outlive this screen (for example on sign-out).
+    if (!mounted) return;
+    if (_busy) {
+      throw const OutfitFailure(
+        'Please wait for the current action to finish.',
+      );
+    }
+    final date = _date, period = _watchedPeriod;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      await widget.outfits.undoWear(date, period: period);
+      if (mounted && date == _date && period == _watchedPeriod) {
+        setState(() => _saved = _saved?.unworn());
+      }
+      if (mounted) {
+        showSaved(context, 'Wear undone. Laundry counts restored.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The card's Undo wear and the snackbar's Undo: errors show on the card.
+  Future<void> _undoWearFromCard() async {
+    try {
+      await _undoWear();
+    } on OutfitFailure catch (error) {
+      if (mounted) setState(() => _actionError = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _actionError = 'Could not undo this wear. Please try again.',
+        );
+      }
+    }
+  }
+
+  /// Undo for a swap: saves [previous] again if the record still holds
+  /// [replacement]. If anything changed it since, the current outfit stays.
+  Future<void> _restore(
+    OutfitSuggestion previous,
+    OutfitSuggestion replacement,
+    PlanPeriod? period,
+  ) async {
+    final saved = _saved;
+    if (!mounted ||
+        _busy ||
+        saved == null ||
+        saved.worn ||
+        period != _watchedPeriod ||
+        outfitDateKey(replacement.date) != outfitDateKey(_date) ||
+        saved.occasionId != replacement.occasion.id ||
+        !setEquals(saved.itemIds, replacement.itemIds)) {
+      return;
+    }
+    if (await _save(previous) && mounted) {
+      showSaved(context, 'Previous outfit restored.');
     }
   }
 
@@ -360,8 +439,15 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       excludeItemIds: outfit.itemIds,
     );
     if (alternative is OutfitSuggestion) {
+      final period = _watchedPeriod;
       if (await _save(alternative) && mounted) {
-        showSaved(context, 'New outfit picked.');
+        showSaved(
+          context,
+          'New outfit picked.',
+          actionLabel: 'Undo',
+          onAction: () => _restore(outfit, alternative, period),
+          duration: _undoTime,
+        );
       }
     } else if (mounted) {
       setState(
@@ -406,10 +492,14 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       },
     );
     if (selection is OutfitSuggestion) {
+      final period = _watchedPeriod;
       if (await _save(selection) && mounted) {
         showSaved(
           context,
           '${chosen.category.label} changed to ${chosen.name}.',
+          actionLabel: 'Undo',
+          onAction: () => _restore(outfit, selection, period),
+          duration: _undoTime,
         );
       }
     } else {
@@ -426,7 +516,8 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
           builder: (_) => ViewOutfitScreen(
             outfit: outfit,
             worn: _saved?.worn ?? false,
-            updates: widget.wardrobe,
+            isWorn: () => _saved?.worn ?? false,
+            updates: Listenable.merge([widget.wardrobe, _savedRecord]),
             savedFor: heldDates(_reservations(), _date),
             resolveOutfit: () =>
                 _saved?.resolve(
@@ -434,15 +525,21 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
                   occasions: widget.wardrobe.occasions,
                 ) ??
                 outfit,
-            onWear: _saved?.worn == true
-                ? null
-                : () async {
-                    try {
-                      await _wear(outfit);
-                    } on OutfitFailure catch (error) {
-                      throw OutfitWearFailure(error.message);
-                    }
-                  },
+            // Kept even when worn, so Wear this works again after an undo.
+            onWear: () async {
+              try {
+                await _wear(outfit);
+              } on OutfitFailure catch (error) {
+                throw OutfitWearFailure(error.message);
+              }
+            },
+            onUndoWear: () async {
+              try {
+                await _undoWear();
+              } on OutfitFailure catch (error) {
+                throw OutfitWearFailure(error.message);
+              }
+            },
           ),
         ),
       );
@@ -614,6 +711,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
             worn: worn,
             error: _actionError,
             onWear: worn ? null : () => _wearFromCard(outfit),
+            onUndoWear: worn ? _undoWearFromCard : null,
             onSwapAll: worn ? null : () => _swapAll(outfit),
             onSwapItem: worn ? null : (item) => _swapOne(outfit, item),
             onViewOutfit: () => _view(outfit),
