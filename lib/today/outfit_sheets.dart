@@ -278,12 +278,22 @@ class ViewOutfitScreen extends StatefulWidget {
     this.updates,
     this.resolveOutfit,
     this.savedFor = const {},
+    this.onUndoWear,
+    this.isWorn,
   });
   final OutfitSuggestion outfit;
 
   /// Items held for a plan, by ID, with the plan day they are saved for.
   final Map<String, DateTime> savedFor;
   final Future<void> Function()? onWear;
+
+  /// Shown as "Undo wear" under "Worn today". Throws [OutfitWearFailure] with
+  /// a message to show inline when the wear can't be undone.
+  final Future<void> Function()? onUndoWear;
+
+  /// The current wear status, read on each rebuild ([updates] should notify
+  /// when it changes). Overrides [worn] and this screen's own record of it.
+  final bool Function()? isWorn;
   final bool worn;
   final Listenable? updates;
 
@@ -312,8 +322,30 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
     if (widget.worn) _worn = true;
   }
 
+  bool get _isWorn => widget.isWorn?.call() ?? _worn;
+
+  Future<void> _undoWear() async {
+    if (_busy || !_isWorn || widget.onUndoWear == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onUndoWear!();
+      if (mounted) setState(() => _worn = false);
+    } on OutfitWearFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not undo this wear. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _wear() async {
-    if (_busy || _worn || widget.onWear == null) return;
+    if (_busy || _isWorn || widget.onWear == null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -402,7 +434,7 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
                   const SizedBox(height: AppSpace.md),
                 ],
                 FilledButton.icon(
-                  onPressed: _busy || _worn || widget.onWear == null
+                  onPressed: _busy || _isWorn || widget.onWear == null
                       ? null
                       : _wear,
                   icon: AppSvg(
@@ -413,11 +445,17 @@ class _ViewOutfitScreenState extends State<ViewOutfitScreen> {
                   label: Text(
                     _busy
                         ? 'Saving outfit…'
-                        : _worn
+                        : _isWorn
                         ? 'Worn today'
                         : 'Wear this',
                   ),
                 ),
+                if (_isWorn && widget.onUndoWear != null)
+                  TextButton(
+                    key: const Key('view-undo-wear'),
+                    onPressed: _busy ? null : _undoWear,
+                    child: const Text('Undo wear'),
+                  ),
               ],
             ),
           ),

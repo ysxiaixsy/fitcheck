@@ -76,11 +76,18 @@ class FirestoreOutfitRepository implements OutfitRepository {
     }
   }
 
-  void _requireToday(DateTime date, DateTime now) {
+  void _requireToday(
+    DateTime date,
+    DateTime now, [
+    String message = 'You can record a wear only for today.',
+  ]) {
     if (outfitDateKey(date) != outfitDateKey(now.toLocal())) {
-      throw const OutfitFailure('You can record a wear only for today.');
+      throw OutfitFailure(message);
     }
   }
+
+  static const _undoOnlyToday =
+      'You can undo a wear only on the day you wore it.';
 
   @override
   Future<void> wear(
@@ -110,6 +117,7 @@ class FirestoreOutfitRepository implements OutfitRepository {
         if (saved?.worn == true) return;
 
         final pieces = <ClothingItem>[];
+        final lastWornBefore = <String?>[];
         final references = [
           for (final id in [worn.topId, worn.bottomId, worn.shoesId])
             _root.collection('clothes').doc(id),
@@ -147,6 +155,8 @@ class FirestoreOutfitRepository implements OutfitRepository {
             );
           }
           pieces.add(item);
+          final storedLastWorn = itemData['lastWorn'];
+          lastWornBefore.add(storedLastWorn is String ? storedLastWorn : null);
         }
 
         final now = _clock();
@@ -158,13 +168,73 @@ class FirestoreOutfitRepository implements OutfitRepository {
             'lastWorn': lastWorn,
           });
         }
-        transaction.set(reference, worn.toMap());
+        transaction.set(reference, {
+          ...worn.toMap(),
+          'wornAt': FieldValue.serverTimestamp(),
+          'undo': {
+            for (var i = 0; i < pieces.length; i++)
+              pieces[i].id: WearUndo(
+                lastWorn: lastWornBefore[i],
+                wearsSinceWash: pieces[i].wearsSinceWash + 1,
+              ).toMap(),
+          },
+        });
       });
     } on OutfitFailure {
       rethrow;
     } catch (_) {
       throw const OutfitFailure(
         'Could not record this outfit. Check your connection and try again.',
+      );
+    }
+  }
+
+  @override
+  Future<void> undoWear(DateTime date, {PlanPeriod? period}) async {
+    _requireToday(date, _clock(), _undoOnlyToday);
+    final reference = _daily(date, period);
+    try {
+      await _database.runTransaction<void>((transaction) async {
+        final data = (await transaction.get(reference)).data();
+        final saved = data == null
+            ? null
+            : SavedOutfit.fromMap(data, expectedId: reference.id);
+        if (saved == null || !saved.worn) return;
+        if (!saved.canUndo) {
+          throw const OutfitFailure('This wear can’t be undone.');
+        }
+        final references = [
+          for (final id in [saved.topId, saved.bottomId, saved.shoesId])
+            _root.collection('clothes').doc(id),
+        ];
+        // Every read comes before the first write.
+        for (final itemReference in references) {
+          final itemData = (await transaction.get(itemReference)).data();
+          if (itemData == null ||
+              itemData['wearsSinceWash'] !=
+                  saved.undo[itemReference.id]!.wearsSinceWash) {
+            throw const OutfitFailure(undoChangedMessage);
+          }
+        }
+        _requireToday(date, _clock(), _undoOnlyToday);
+        for (final itemReference in references) {
+          final entry = saved.undo[itemReference.id]!;
+          transaction.update(itemReference, {
+            'wearsSinceWash': entry.wearsSinceWash - 1,
+            'lastWorn': entry.lastWorn,
+          });
+        }
+        transaction.update(reference, {
+          'worn': false,
+          'wornAt': FieldValue.delete(),
+          'undo': FieldValue.delete(),
+        });
+      });
+    } on OutfitFailure {
+      rethrow;
+    } catch (_) {
+      throw const OutfitFailure(
+        'Could not undo this wear. Check your connection and try again.',
       );
     }
   }

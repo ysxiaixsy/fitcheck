@@ -104,6 +104,18 @@ test('Today swaps, full outfit details and one persisted daily wear', async ({ p
   await expect(page.getByRole('button', { name: swapLabel(shoes), exact: true })).toBeVisible();
   await expect(reason).toBeVisible();
 
+  // A mis-tapped Wear this can be undone from the snackbar.
+  const readWears = await authenticatedWardrobe(request, email, password);
+  const noWears = { [current.name]: 0, [alternate.name]: 0, [bottom.name]: 0, [shoes.name]: 0 };
+  const expectedWears = { [current.name]: 0, [alternate.name]: 1, [bottom.name]: 1, [shoes.name]: 1 };
+  await page.getByRole('button', { name: 'Wear this', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Worn today', exact: true })).toBeDisabled();
+  await expect.poll(readWears).toEqual(expectedWears);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Wear this', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Undo wear', exact: true })).toHaveCount(0);
+  await expect.poll(readWears).toEqual(noWears);
+
   await page.getByRole('button', { name: 'View outfit', exact: true }).click();
   for (const item of [alternate, bottom, shoes]) {
     await expect(page.locator('flutter-view').getByText(`${item.category}: ${item.name}, ${item.color}, Casual, Clean`, { exact: true })).toBeVisible();
@@ -112,8 +124,7 @@ test('Today swaps, full outfit details and one persisted daily wear', async ({ p
   await expect(page.getByRole('button', { name: 'Worn today', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close outfit', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Worn today', exact: true })).toBeDisabled();
-  const readWears = await authenticatedWardrobe(request, email, password);
-  const expectedWears = { [current.name]: 0, [alternate.name]: 1, [bottom.name]: 1, [shoes.name]: 1 };
+  await expect(page.getByRole('button', { name: 'Undo wear', exact: true })).toBeVisible();
   await expect.poll(readWears).toEqual(expectedWears);
 
   await page.reload();

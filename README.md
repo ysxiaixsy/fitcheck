@@ -50,7 +50,7 @@ npm run test:rules
 npm run test:web
 ```
 
-Playwright starts the test build at `http://127.0.0.1:5174`. Screenshots and failure traces are written under `artifacts/`. Browser tests cover account creation, validation, photo upload, wardrobe persistence, outfit swaps/details, persisted wear counts, fragrance collection and weather-ranked daily choice, repeating plans with held items, laundry warnings and the To wash filter, deleting one day of a plan with Undo, theme switching, reset-password requests, and sign-in/sign-out. Rules tests check owner isolation, invalid wardrobe/outfit/fragrance/plan writes, period outfit IDs, photo restrictions, and immutable worn outfit records.
+Playwright starts the test build at `http://127.0.0.1:5174`. Screenshots and failure traces are written under `artifacts/`. Browser tests cover account creation, validation, photo upload, wardrobe persistence, outfit swaps/details, persisted wear counts and Undo for Wear this, fragrance collection and weather-ranked daily choice, repeating plans with held items, laundry warnings and the To wash filter, deleting one day of a plan with Undo, theme switching, reset-password requests, and sign-in/sign-out. Rules tests check owner isolation, invalid wardrobe/outfit/fragrance/plan writes, period outfit IDs, photo restrictions, and worn outfit records that allow only an undo within 24 hours.
 
 CI runs these checks against a fresh `demo-fitcheck` emulator project, then builds the production web target separately:
 

@@ -24,6 +24,7 @@ class OutfitCard extends StatelessWidget {
     required this.onSwapAll,
     required this.onSwapItem,
     required this.onViewOutfit,
+    this.onUndoWear,
     this.busy = false,
     this.worn = false,
     this.error,
@@ -34,6 +35,9 @@ class OutfitCard extends StatelessWidget {
   final VoidCallback? onWear, onSwapAll;
   final ValueChanged<ClothingItem>? onSwapItem;
   final VoidCallback onViewOutfit;
+
+  /// Shown as "Undo wear" under "Worn today" while the outfit is worn.
+  final VoidCallback? onUndoWear;
   final bool busy, worn;
   final String? error;
 
@@ -109,6 +113,12 @@ class OutfitCard extends StatelessWidget {
                     : 'Wear this',
               ),
             ),
+            if (worn && onUndoWear != null)
+              TextButton(
+                key: const Key('outfit-undo-wear'),
+                onPressed: busy ? null : onUndoWear,
+                child: const Text('Undo wear'),
+              ),
             const SizedBox(height: AppSpace.xs),
             Row(
               children: [

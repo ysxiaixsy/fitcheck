@@ -1,8 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:fitcheck/outfits/outfit_picker.dart';
 import 'package:fitcheck/outfits/outfit_repository.dart';
 import 'package:fitcheck/planner/plan.dart';
 import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/memory_outfit_repository.dart';
 
 const occasion = Occasion('school', 'School');
 
@@ -248,6 +251,79 @@ void main() {
           throwsA(isA<OutfitFailure>()),
         );
       }
+    });
+  });
+
+  group('undo data', () {
+    final undo = {
+      'top': {'lastWorn': null, 'wearsSinceWash': 1},
+      'bottom': {'lastWorn': '2026-10-30T07:00:00.000Z', 'wearsSinceWash': 2},
+      'shoes': {'lastWorn': null, 'wearsSinceWash': 1},
+    };
+
+    test('a worn record reads its wear time and undo entries', () {
+      final wornAt = DateTime(2026, 11, 2, 8);
+      final saved = SavedOutfit.fromMap({
+        ...savedData(),
+        'worn': true,
+        'wornAt': Timestamp.fromDate(wornAt),
+        'undo': undo,
+      });
+      expect(saved.wornAt, wornAt);
+      expect(saved.canUndo, isTrue);
+      expect(saved.undo['bottom']!.lastWorn, '2026-10-30T07:00:00.000Z');
+      expect(saved.undo['bottom']!.wearsSinceWash, 2);
+      // Undo data is written by the wear itself, never by a plain save.
+      expect(saved.toMap().keys, isNot(contains('undo')));
+    });
+
+    test('missing or malformed undo data reads, but cannot be undone', () {
+      for (final stored in <Object?>[
+        null,
+        'undo',
+        {...undo}..remove('shoes'),
+        {
+          ...undo,
+          'top': {'lastWorn': 5, 'wearsSinceWash': 1},
+        },
+        {
+          ...undo,
+          'top': {'lastWorn': null, 'wearsSinceWash': 0},
+        },
+      ]) {
+        final saved = SavedOutfit.fromMap({
+          ...savedData(),
+          'worn': true,
+          'undo': ?stored,
+        });
+        expect(saved.worn, isTrue);
+        expect(saved.canUndo, isFalse, reason: '$stored');
+      }
+      expect(
+        SavedOutfit.fromMap({...savedData(), 'undo': undo}).canUndo,
+        isFalse,
+        reason: 'an unworn record has nothing to undo',
+      );
+    });
+
+    test('the memory repository wears and undoes like the real one', () async {
+      final repository = MemoryOutfitRepository();
+      addTearDown(repository.dispose);
+      final outfit = suggestion();
+      await repository.wear(outfit, period: PlanPeriod.morning);
+      final worn = repository.records['2026-11-02_morning']!;
+      expect(worn.canUndo, isTrue);
+      expect(worn.undo['top']!.wearsSinceWash, 1);
+      await repository.undoWear(outfit.date, period: PlanPeriod.evening);
+      expect(repository.records['2026-11-02_morning']!.worn, isTrue);
+      await repository.undoWear(outfit.date, period: PlanPeriod.morning);
+      expect(repository.records['2026-11-02_morning']!.worn, isFalse);
+      expect(repository.records['2026-11-02_morning']!.canUndo, isFalse);
+      repository.undoFailure = undoChangedMessage;
+      await expectLater(
+        repository.undoWear(outfit.date, period: PlanPeriod.morning),
+        throwsA(isA<OutfitFailure>()),
+      );
     });
   });
 }
