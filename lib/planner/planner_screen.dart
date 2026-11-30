@@ -297,13 +297,12 @@ class _PlannerScreenState extends State<PlannerScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              fullDate(_selected),
-              key: const Key('plan-card-date'),
-              style: text.titleLarge,
-            ),
+          // The card merges its text into one group; a header flag here would
+          // turn the whole card into a heading for screen readers.
+          Text(
+            fullDate(_selected),
+            key: const Key('plan-card-date'),
+            style: text.titleLarge,
           ),
           const SizedBox(height: AppSpace.sm),
           if (store.loading)

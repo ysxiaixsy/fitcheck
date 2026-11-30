@@ -65,8 +65,8 @@ All data belongs to one user. Occasions are user-defined; formality is a fixed e
 | ClothingItem | `id, name, colorName, category (top, bottom, shoes), formality (casual, smartCasual, formal), occasionIds[], photo?, laundryStatus, tracksLaundry, washAfterWears (1–3), wearsSinceWash` | `colorName` is required text, shown on every view of the item |
 | Fragrance | `id, name, scentNotes?, weatherFit (temperature band, humidity band), photo?` | Bands drive the weather ranking |
 | Occasion | `id, name, isDefault` | Seed with School, Work, Church, Date; user adds more with + New |
-| Plan | `id, date, occasionId, repeat (once, weekly on weekday, custom), heldItemIds[]` | Today reads the occasion for its date from here |
-| OutfitPick | `date, topId, bottomId, shoesId, fragranceId, reason, status (suggested, worn)` | One per day; Wear this sets `worn` |
+| Plan | `id, occasionId, startDate, endDate, period (allDay, morning, afternoon, evening), repeat (once, weekly), weekdays[], repeatUntil?, topId?, bottomId?, shoesId?, fragranceId?, skipDates[], createdAt` | Today reads the occasion and chosen items for the current period from here. A null item means "Let FitCheck pick". Held items are computed (7 days before the next occurrence), not stored. See [the planner update handoff](docs/planner-update-handoff.md) |
+| OutfitPick | `date, topId, bottomId, shoesId, fragranceId, reason, status (suggested, worn)` | One per day, or one per period on a day with Morning, Afternoon, or Evening plans; Wear this sets `worn` |
 | UserSettings | `location, reminders on/off, theme (light, dark)` | Location feeds the weather |
 
 Laundry status has 4 values, each shown with an icon and a word:

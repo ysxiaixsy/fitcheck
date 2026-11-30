@@ -408,8 +408,28 @@ class AppSegments<T> extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final c = FitCheckColors.of(context);
+      final scaler = MediaQuery.textScalerOf(context);
+      // A segment's text area; a word wider than this would break mid-word.
+      final segmentText =
+          constraints.maxWidth / options.length -
+          2 * (AppSpace.xxs + AppSpace.sm);
+      bool wordsFit(String label) => label.split(' ').every((word) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: word,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final fits = painter.width <= segmentText;
+        painter.dispose();
+        return fits;
+      });
       if (constraints.maxWidth < 300 ||
-          MediaQuery.textScalerOf(context).scale(14) > 17.5) {
+          scaler.scale(14) > 17.5 ||
+          !options.every((option) => wordsFit(option.$2))) {
         return Wrap(
           spacing: AppSpace.sm,
           runSpacing: AppSpace.sm,

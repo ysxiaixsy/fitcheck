@@ -4,6 +4,7 @@ import 'package:fitcheck/planner/plan.dart';
 import 'package:fitcheck/planner/plan_store.dart';
 import 'package:fitcheck/planner/planner_screen.dart';
 import 'package:fitcheck/theme/fitcheck_theme.dart';
+import 'package:fitcheck/wardrobe/add_item_screen.dart';
 import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:fitcheck/wardrobe/wardrobe_store.dart';
 import 'package:flutter/material.dart';
@@ -163,6 +164,9 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('add-plan')));
     expect(find.text('New plan'), findsOneWidget);
     expect(find.text('Sunday, October 11'), findsWidgets);
+    // Four time-of-day segments are too narrow for "Afternoon" at 360 px, so
+    // they wrap as whole-word chips rather than breaking the word.
+    expect(find.widgetWithText(AppChoice, 'Afternoon'), findsOneWidget);
 
     await tapVisible(tester, find.byKey(const Key('save-plan')));
     expect(find.text('Choose an occasion.'), findsOneWidget);
