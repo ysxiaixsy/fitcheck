@@ -8,6 +8,9 @@ import '../today/today_outfit_screen.dart';
 import '../outfits/outfit_repository.dart';
 import '../outfits/firestore_outfit_repository.dart';
 import '../wardrobe/wardrobe_screen.dart';
+import '../planner/firestore_plan_repository.dart';
+import '../planner/plan_repository.dart';
+import '../planner/plan_store.dart';
 import '../planner/planner_screen.dart';
 import '../wardrobe/add_item_screen.dart';
 import '../wardrobe/firestore_wardrobe_repository.dart';
@@ -32,6 +35,7 @@ class AppShell extends StatefulWidget {
     this.repositoryFactory,
     this.outfitRepositoryFactory,
     this.fragranceRepositoryFactory,
+    this.planRepositoryFactory,
     this.weatherServiceFactory,
   });
   final AuthUser user;
@@ -40,6 +44,7 @@ class AppShell extends StatefulWidget {
   final WardrobeRepository Function(String userId)? repositoryFactory;
   final OutfitRepository Function(String userId)? outfitRepositoryFactory;
   final FragranceRepository Function(String userId)? fragranceRepositoryFactory;
+  final PlanRepository Function(String userId)? planRepositoryFactory;
   final WeatherService Function()? weatherServiceFactory;
   @override
   State<AppShell> createState() => _AppShellState();
@@ -49,6 +54,7 @@ class _AppShellState extends State<AppShell> {
   late final WardrobeStore _store;
   late final OutfitRepository _outfits;
   late final FragranceStore _fragrances;
+  late final PlanStore _plans;
   late final WeatherStore _weather;
   late final WeatherService _weatherService;
   final _wardrobeView = WardrobeView();
@@ -67,6 +73,10 @@ class _AppShellState extends State<AppShell> {
         widget.fragranceRepositoryFactory?.call(widget.user.id) ??
         FirestoreFragranceRepository(widget.user.id);
     _fragrances = FragranceStore(fragrances)..addListener(_refresh);
+    _plans = PlanStore(
+      widget.planRepositoryFactory?.call(widget.user.id) ??
+          FirestorePlanRepository(widget.user.id),
+    );
     _weatherService = widget.weatherServiceFactory?.call() ?? WeatherService();
     _weather = WeatherStore(service: _weatherService, repository: fragrances)
       ..addListener(_refresh);
@@ -82,6 +92,7 @@ class _AppShellState extends State<AppShell> {
     _store.dispose();
     _fragrances.removeListener(_refresh);
     _fragrances.dispose();
+    _plans.dispose();
     _weather.removeListener(_refresh);
     _weather.dispose();
     _weatherService.close();

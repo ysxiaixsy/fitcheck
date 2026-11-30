@@ -10,6 +10,7 @@ import 'support/fake_auth_gateway.dart';
 import 'support/memory_fragrance_repository.dart';
 import 'support/memory_wardrobe_repository.dart';
 import 'support/memory_outfit_repository.dart';
+import 'support/memory_plan_repository.dart';
 
 void main() {
   late FakeAuthGateway auth;
@@ -35,6 +36,7 @@ void main() {
         preferences: preferences,
         repositoryFactory: (_) => MemoryWardrobeRepository(),
         outfitRepositoryFactory: (_) => MemoryOutfitRepository(),
+        planRepositoryFactory: (_) => MemoryPlanRepository(),
         fragranceRepositoryFactory: (_) {
           final repository = MemoryFragranceRepository();
           addTearDown(repository.dispose);

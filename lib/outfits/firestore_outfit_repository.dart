@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../planner/plan.dart';
 import '../wardrobe/wardrobe_models.dart';
 import 'outfit_picker.dart';
 import 'outfit_repository.dart';
@@ -20,22 +21,25 @@ class FirestoreOutfitRepository implements OutfitRepository {
   DocumentReference<Map<String, dynamic>> get _root =>
       _database.collection('users').doc(_userId);
 
-  DocumentReference<Map<String, dynamic>> _daily(DateTime date) {
+  DocumentReference<Map<String, dynamic>> _daily(
+    DateTime date, [
+    PlanPeriod? period,
+  ]) {
     if (date.year < 1 || date.year > 9999) {
       throw const OutfitFailure('This outfit has an invalid date.');
     }
-    return _root.collection('outfits').doc(outfitDateKey(date));
+    return _root.collection('outfits').doc(outfitRecordId(date, period));
   }
 
   @override
-  Stream<SavedOutfit?> watchDate(DateTime date) async* {
-    final reference = _daily(date);
+  Stream<SavedOutfit?> watchDate(DateTime date, {PlanPeriod? period}) async* {
+    final reference = _daily(date, period);
     try {
       await for (final snapshot in reference.snapshots()) {
         final data = snapshot.data();
         yield data == null
             ? null
-            : SavedOutfit.fromMap(data, expectedDateKey: reference.id);
+            : SavedOutfit.fromMap(data, expectedId: reference.id);
       }
     } on OutfitFailure {
       rethrow;
@@ -47,15 +51,18 @@ class FirestoreOutfitRepository implements OutfitRepository {
   }
 
   @override
-  Future<void> saveSuggestion(OutfitSuggestion outfit) async {
-    final saved = SavedOutfit.fromSuggestion(outfit);
-    final reference = _daily(saved.date);
+  Future<void> saveSuggestion(
+    OutfitSuggestion outfit, {
+    PlanPeriod? period,
+  }) async {
+    final saved = SavedOutfit.fromSuggestion(outfit, period: period);
+    final reference = _daily(saved.date, saved.period);
     try {
       await _database.runTransaction<void>((transaction) async {
         final snapshot = await transaction.get(reference);
         final data = snapshot.data();
         if (data != null &&
-            SavedOutfit.fromMap(data, expectedDateKey: reference.id).worn) {
+            SavedOutfit.fromMap(data, expectedId: reference.id).worn) {
           throw const OutfitFailure('This day’s outfit is already worn.');
         }
         transaction.set(reference, saved.toMap());
@@ -76,17 +83,17 @@ class FirestoreOutfitRepository implements OutfitRepository {
   }
 
   @override
-  Future<void> wear(OutfitSuggestion outfit) async {
-    final worn = SavedOutfit.fromSuggestion(outfit, worn: true);
+  Future<void> wear(OutfitSuggestion outfit, {PlanPeriod? period}) async {
+    final worn = SavedOutfit.fromSuggestion(outfit, worn: true, period: period);
     _requireToday(worn.date, _clock());
-    final reference = _daily(worn.date);
+    final reference = _daily(worn.date, worn.period);
     try {
       await _database.runTransaction<void>((transaction) async {
         final snapshot = await transaction.get(reference);
         final data = snapshot.data();
         final saved = data == null
             ? null
-            : SavedOutfit.fromMap(data, expectedDateKey: reference.id);
+            : SavedOutfit.fromMap(data, expectedId: reference.id);
         if (saved != null &&
             (saved.topId != worn.topId ||
                 saved.bottomId != worn.bottomId ||

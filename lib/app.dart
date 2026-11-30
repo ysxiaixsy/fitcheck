@@ -10,6 +10,7 @@ import 'theme/fitcheck_theme.dart';
 import 'wardrobe/wardrobe_repository.dart';
 import 'outfits/outfit_repository.dart';
 import 'fragrance/fragrance_repository.dart';
+import 'planner/plan_repository.dart';
 import 'weather/weather_service.dart';
 
 class FitCheckApp extends StatefulWidget {
@@ -20,6 +21,7 @@ class FitCheckApp extends StatefulWidget {
     this.repositoryFactory,
     this.outfitRepositoryFactory,
     this.fragranceRepositoryFactory,
+    this.planRepositoryFactory,
     this.weatherServiceFactory,
   });
   final AuthGateway auth;
@@ -27,6 +29,7 @@ class FitCheckApp extends StatefulWidget {
   final WardrobeRepository Function(String userId)? repositoryFactory;
   final OutfitRepository Function(String userId)? outfitRepositoryFactory;
   final FragranceRepository Function(String userId)? fragranceRepositoryFactory;
+  final PlanRepository Function(String userId)? planRepositoryFactory;
   final WeatherService Function()? weatherServiceFactory;
   @override
   State<FitCheckApp> createState() => _FitCheckAppState();
@@ -133,6 +136,7 @@ class _FitCheckAppState extends State<FitCheckApp> {
               repositoryFactory: widget.repositoryFactory,
               outfitRepositoryFactory: widget.outfitRepositoryFactory,
               fragranceRepositoryFactory: widget.fragranceRepositoryFactory,
+              planRepositoryFactory: widget.planRepositoryFactory,
               weatherServiceFactory: widget.weatherServiceFactory,
             ),
     ),
