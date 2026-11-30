@@ -152,7 +152,7 @@ class _AppShellState extends State<AppShell> {
         fragrances: _fragrances,
         onAddFragrance: _addFragrance,
       ),
-      const PlannerScreen(),
+      PlannerScreen(plans: _plans, wardrobe: _store, fragrances: _fragrances),
     ];
     const labels = ['Today', 'Wardrobe', 'Planner'];
     const icons = ['home', 'wardrobe', 'calendar'];

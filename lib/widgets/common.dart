@@ -64,6 +64,64 @@ class InlineMessage extends StatelessWidget {
   }
 }
 
+/// A warning shown in place on the page, never as a pop-up: an icon and
+/// words, with an optional action button.
+class InlineNotice extends StatelessWidget {
+  const InlineNotice(
+    this.message, {
+    super.key,
+    this.icon = Icons.local_laundry_service_outlined,
+    this.actionLabel,
+    this.onAction,
+  });
+  final String message;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FitCheckColors.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.md,
+          AppSpace.md,
+          AppSpace.xs,
+          AppSpace.md,
+        ),
+        decoration: BoxDecoration(
+          color: c.warningSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Icon(icon, color: c.warning, size: AppSize.iconMedium),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: c.warning),
+              ),
+            ),
+            if (actionLabel != null)
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(foregroundColor: c.warning),
+                child: Text(actionLabel!),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const monthNames = [
   'January',
