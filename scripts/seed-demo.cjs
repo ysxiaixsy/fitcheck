@@ -94,12 +94,7 @@ function buildSeed(uid, { serverTimestamp, now }) {
       ...clothes,
       ...fragrances,
       { path: `${root}/settings/weather`, data: { ...LOCATION } },
-      // TODO(plan): once the plan model (lib/planner/plan.dart) is on main, add
-      // one plan at `${root}/plans/demo-plan-sunday-church`: occasionId 'church',
-      // period 'morning', repeat 'weekly', weekdays [7], startDate and endDate
-      // = the next Sunday (YYYY-MM-DD, local), repeatUntil null,
-      // shoesId 'demo-shoes-white-sneakers', topId/bottomId/fragranceId null,
-      // skipDates [], createdAt serverTimestamp(). Clear `${root}/plans` too.
+      // No plan on purpose: the Activity 7 demo creates it on camera.
     ],
   };
 }
