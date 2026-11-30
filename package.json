@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "test:web": "playwright test",
-    "test:rules": "node --test test-rules/*.test.cjs"
+    "test:rules": "node --test test-rules/*.test.cjs",
+    "test:seed": "node --test scripts/seed-demo.test.cjs",
+    "seed:demo": "node scripts/seed-demo.cjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
