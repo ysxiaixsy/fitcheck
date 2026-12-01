@@ -15,6 +15,7 @@ const {
   serverTimestamp,
   Timestamp,
   arrayUnion,
+  runTransaction,
 } = require('firebase/firestore');
 
 let env;
@@ -138,4 +139,57 @@ test('a plan keeps its creation time', async () => {
   await assertFails(updateDoc(reference, { createdAt: Timestamp.fromMillis(1) }));
   await assertFails(setDoc(reference, { ...once, createdAt: serverTimestamp() }));
   await assertSucceeds(setDoc(reference, { ...once, period: 'afternoon' }));
+});
+
+// Mirrors FirestorePlanRepository.restore: read the plan in a transaction,
+// update it if it still exists, otherwise re-create it with its creation time.
+function restore(db, reference, fields, createdAt) {
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(reference);
+    if (snapshot.exists()) {
+      transaction.update(reference, fields);
+    } else {
+      transaction.set(reference, { ...fields, createdAt });
+    }
+  });
+}
+
+test('Undo brings back a deleted plan with its original creation time', async () => {
+  const owner = env.authenticatedContext(ownerId).firestore();
+  const other = env.authenticatedContext('plan-other').firestore();
+  const reference = plan(owner, 'restored');
+  const { createdAt: _, ...fields } = weekly;
+  await assertSucceeds(setDoc(reference, { ...fields, createdAt: serverTimestamp() }));
+  const stored = (await getDoc(reference)).data().createdAt;
+  // The app reads the stored time as a DateTime and writes it back as a
+  // client Timestamp, losing anything finer than the platform's precision.
+  const original = Timestamp.fromMillis(stored.toMillis());
+  await assertSucceeds(deleteDoc(reference));
+
+  // Why Undo used to fail: an update of the missing plan is denied (the
+  // rule reads its stored createdAt), so the error is permission-denied,
+  // not the not-found the old code waited for before re-creating it.
+  await assertFails(updateDoc(reference, fields));
+  // Reading the missing plan is allowed, so the transaction can check first.
+  await assertSucceeds(getDoc(reference));
+
+  // Nobody else can restore into the owner's plans, before or after.
+  await assertFails(setDoc(plan(other, 'restored'), { ...fields, createdAt: original }));
+  await assertFails(restore(other, plan(other, 'restored'), fields, original));
+
+  await assertSucceeds(restore(owner, reference, fields, original));
+  const restored = (await getDoc(reference)).data();
+  if (restored.createdAt.toMillis() !== original.toMillis()) {
+    throw new Error('The restored plan lost its creation time.');
+  }
+
+  // Undo of "Only this day" updates the plan and keeps its creation time.
+  await assertSucceeds(updateDoc(reference, { skipDates: arrayUnion('2026-10-18') }));
+  await assertSucceeds(restore(owner, reference, fields, Timestamp.fromMillis(1)));
+  const unskipped = (await getDoc(reference)).data();
+  if (unskipped.skipDates.length !== 0
+    || unskipped.createdAt.toMillis() !== original.toMillis()) {
+    throw new Error('Undo of a skipped day changed the wrong fields.');
+  }
+  await assertFails(restore(other, plan(other, 'restored'), fields, original));
 });

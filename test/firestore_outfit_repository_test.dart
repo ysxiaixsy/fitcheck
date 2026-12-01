@@ -75,6 +75,8 @@ class MemorySnapshot<T extends Object?> extends Fake
   final T? value;
   @override
   T? data() => value;
+  @override
+  bool get exists => value != null;
 }
 
 class MemoryTransaction extends Fake implements Transaction {
