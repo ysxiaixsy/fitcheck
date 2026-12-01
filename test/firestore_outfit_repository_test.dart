@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fitcheck/outfits/firestore_outfit_repository.dart';
 import 'package:fitcheck/outfits/outfit_repository.dart';
+import 'package:fitcheck/outfits/outfit_picker.dart';
 import 'package:fitcheck/planner/plan.dart';
+import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'outfit_repository_test.dart' as fixtures;
@@ -161,6 +163,44 @@ void main() {
       expect(
         database.documents.keys.every((path) => path.startsWith('$root/')),
         isTrue,
+      );
+    },
+  );
+
+  test(
+    'an Any outfit wears pieces tagged for other occasions or none',
+    () async {
+      database.documents['$root/clothes/top']!['occasionIds'] = ['church'];
+      database.documents['$root/clothes/bottom']!['occasionIds'] = <String>[];
+      final any = OutfitSuggestion(
+        date: fixtures.suggestion().date,
+        occasion: Occasion.any,
+        top: fixtures.suggestion().top,
+        bottom: fixtures.suggestion().bottom,
+        shoes: fixtures.suggestion().shoes,
+        reason: 'Clean pieces that match: all casual.',
+      );
+      await repository.saveSuggestion(any);
+      await repository.wear(any);
+      expect(database.documents[outfitPath]!['worn'], isTrue);
+      expect(database.documents[outfitPath]!['occasionId'], 'any');
+      expect(database.documents['$root/clothes/top']!['wearsSinceWash'], 1);
+    },
+  );
+
+  test(
+    'a School outfit wears an untagged piece but not a Church one',
+    () async {
+      database.documents['$root/clothes/bottom']!['occasionIds'] = <String>[];
+      await repository.saveSuggestion(fixtures.suggestion());
+      await repository.wear(fixtures.suggestion());
+      expect(database.documents[outfitPath]!['worn'], isTrue);
+
+      database.documents.remove(outfitPath);
+      database.documents['$root/clothes/top']!['occasionIds'] = ['church'];
+      await expectLater(
+        repository.wear(fixtures.suggestion()),
+        throwsA(isA<OutfitFailure>()),
       );
     },
   );

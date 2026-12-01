@@ -343,7 +343,7 @@ void main() {
     );
   });
 
-  test('planned occasion wins; otherwise actual usage counts and stable ties resolve it', () {
+  test('a plan resolves its own occasion, Any, or nothing', () {
     final occasions = [
       school,
       const Occasion('work', 'Work'),
@@ -353,28 +353,100 @@ void main() {
       resolveOutfitOccasion(
         occasions: occasions,
         plannedOccasionId: 'work',
-        useCounts: {'school': 20},
       )?.id,
       'work',
     );
     expect(
-      resolveOutfitOccasion(
-        occasions: occasions,
-        useCounts: {'school': 2, 'work': 3},
-      )?.id,
-      'work',
-    );
-    expect(
-      resolveOutfitOccasion(
-        occasions: occasions.reversed,
-        useCounts: {'school': 2, 'work': 2},
-      )?.id,
-      'school',
+      resolveOutfitOccasion(occasions: occasions, plannedOccasionId: 'any'),
+      same(Occasion.any),
     );
     expect(
       resolveOutfitOccasion(occasions: occasions, plannedOccasionId: 'removed'),
       isNull,
     );
-    expect(resolveOutfitOccasion(occasions: const []), isNull);
+  });
+
+  group('optional occasions', () {
+    test('an untagged item fits any occasion; Any ignores tags', () {
+      final untagged = garment('plain', ClothingCategory.top, occasions: []);
+      final church = garment(
+        'church',
+        ClothingCategory.top,
+        occasions: ['church'],
+      );
+      expect(untagged.fitsOccasion('school'), isTrue);
+      expect(untagged.fitsOccasion(Occasion.anyId), isTrue);
+      expect(church.fitsOccasion('school'), isFalse);
+      expect(church.fitsOccasion('church'), isTrue);
+      expect(church.fitsOccasion(Occasion.anyId), isTrue);
+
+      final forSchool = ready(
+        picker.pick(
+          items: [untagged, church, ...baseOutfit().skip(1)],
+          date: day,
+          occasion: school,
+        ),
+      );
+      expect(forSchool.top.id, 'plain');
+      expect(
+        picker
+            .swapCandidates(
+              items: [untagged, church],
+              date: day,
+              occasion: school,
+              category: ClothingCategory.top,
+            )
+            .map((item) => item.id),
+        ['plain'],
+      );
+      expect(
+        picker
+            .swapCandidates(
+              items: [untagged, church],
+              date: day,
+              occasion: Occasion.any,
+              category: ClothingCategory.top,
+            )
+            .map((item) => item.id),
+        ['church', 'plain'],
+      );
+    });
+
+    test('Any picks from all clothes and explains matching pieces', () {
+      final items = [
+        garment('top', ClothingCategory.top, occasions: ['church']),
+        garment('bottom', ClothingCategory.bottom, occasions: ['work']),
+        garment('shoes', ClothingCategory.shoes, occasions: []),
+      ];
+      final result = ready(
+        picker.pick(items: items, date: day, occasion: Occasion.any),
+      );
+      expect(result.occasion, same(Occasion.any));
+      expect(result.reason, 'Clean pieces that match: all casual.');
+      final warm = ready(
+        picker.pick(
+          items: items,
+          date: day,
+          occasion: Occasion.any,
+          temperatureC: 31,
+        ),
+      );
+      expect(warm.reason, 'Clean pieces that match: all casual. 31°C today.');
+    });
+
+    test('Any without matching pieces says they were not worn lately', () {
+      final result = ready(
+        picker.pick(
+          items: [
+            garment('top', ClothingCategory.top, formality: Formality.formal),
+            garment('bottom', ClothingCategory.bottom),
+            garment('shoes', ClothingCategory.shoes),
+          ],
+          date: day,
+          occasion: Occasion.any,
+        ),
+      );
+      expect(result.reason, 'Clean pieces you haven’t worn lately.');
+    });
   });
 }

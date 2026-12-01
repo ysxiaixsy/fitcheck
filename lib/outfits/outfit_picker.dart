@@ -43,35 +43,18 @@ final class MissingOutfitItems extends OutfitSelection {
   final Set<ClothingCategory> categories;
 }
 
-/// Resolves a known planned occasion, or the most frequently used known occasion.
-///
-/// The caller supplies actual use counts. Equal counts use ID order, so a
-/// storage query's ordering cannot silently change an unplanned day's occasion.
-/// An unknown planned ID returns null rather than choosing a different plan.
+/// Resolves a plan's occasion: [Occasion.any] for a plan without one, or the
+/// known occasion with [plannedOccasionId]. An unknown ID returns null rather
+/// than choosing a different occasion.
 Occasion? resolveOutfitOccasion({
   required Iterable<Occasion> occasions,
-  String? plannedOccasionId,
-  Map<String, int> useCounts = const {},
+  required String plannedOccasionId,
 }) {
-  final available = occasions.toList();
-  if (plannedOccasionId != null) {
-    for (final occasion in available) {
-      if (occasion.id == plannedOccasionId) return occasion;
-    }
-    return null;
+  if (plannedOccasionId == Occasion.anyId) return Occasion.any;
+  for (final occasion in occasions) {
+    if (occasion.id == plannedOccasionId) return occasion;
   }
-  if (useCounts.values.any((count) => count < 0)) {
-    throw ArgumentError.value(
-      useCounts,
-      'useCounts',
-      'Counts must be nonnegative.',
-    );
-  }
-  available.sort((a, b) {
-    final frequency = (useCounts[b.id] ?? 0).compareTo(useCounts[a.id] ?? 0);
-    return frequency != 0 ? frequency : a.id.compareTo(b.id);
-  });
-  return available.firstOrNull;
+  return null;
 }
 
 /// Pure, deterministic outfit selection; it neither records wears nor mutates
@@ -81,7 +64,9 @@ class OutfitPicker {
 
   /// [fixedItems] are a plan's chosen clothes: each is used even when its
   /// occasions do not include [occasion], unless it is To wash or excluded.
-  /// [planName] and [planPeriod] name the plan in the reason line.
+  /// [planPeriod] marks a pick for a plan and names its time of day in the
+  /// reason line; [planName] is that plan's occasion name, null without one.
+  /// [Occasion.any] picks from all clothes, whatever their occasions.
   OutfitSelection pick({
     required Iterable<ClothingItem> items,
     required DateTime date,
@@ -158,11 +143,14 @@ class OutfitPicker {
     final chosen = best!.items;
     final matching = chosen.map((item) => item.formality).toSet().length == 1;
     final usesPlanItems = chosen.any((item) => fixed[item.category] == item);
+    final planned = planPeriod != null || planName != null;
+    final plan = planName == null ? 'plan' : '$planName plan';
+    final formality = chosen.first.formality.label.toLowerCase();
     final StringBuffer reason;
-    if (planName != null && usesPlanItems) {
-      reason = StringBuffer('From your $planName plan');
-    } else if (planName != null) {
-      reason = StringBuffer('For your $planName plan');
+    if (planned && usesPlanItems) {
+      reason = StringBuffer('From your $plan');
+    } else if (planned) {
+      reason = StringBuffer('For your $plan');
       final when = switch (planPeriod) {
         PlanPeriod.morning => 'this morning',
         PlanPeriod.afternoon => 'this afternoon',
@@ -170,13 +158,19 @@ class OutfitPicker {
         PlanPeriod.allDay || null => null,
       };
       if (when != null) reason.write(' $when');
+    } else if (occasion.id == Occasion.anyId) {
+      reason = StringBuffer(
+        matching
+            ? 'Clean pieces that match: all $formality'
+            : 'Clean pieces you haven’t worn lately',
+      );
     } else {
       reason = StringBuffer('For ${occasion.name}');
     }
-    if (matching && !usesPlanItems) {
-      reason.write(
-        ' with matching ${chosen.first.formality.label.toLowerCase()} pieces',
-      );
+    if (matching &&
+        !usesPlanItems &&
+        (planned || occasion.id != Occasion.anyId)) {
+      reason.write(' with matching $formality pieces');
     }
     reason.write('.');
     if (temperatureC != null) {
@@ -238,7 +232,7 @@ class OutfitPicker {
     final day = outfitDateKey(date);
     for (final item in items) {
       if (excludeItemIds.contains(item.id) ||
-          !item.occasionIds.contains(occasionId) ||
+          !item.fitsOccasion(occasionId) ||
           item.laundryStatus == LaundryStatus.toWash) {
         continue;
       }
