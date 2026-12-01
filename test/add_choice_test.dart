@@ -129,6 +129,8 @@ void main() {
       expect(find.text('✓ $filter'), findsOneWidget);
       expect(addButton.hitTestable(), findsOneWidget, reason: filter);
     }
+    // Scents shows only the Wardrobe's Add button, not a second Add fragrance.
+    expect(find.text('Add fragrance'), findsNothing);
     await openChoices(tester);
     expect(clothingRow, findsOneWidget);
     expect(fragranceRow, findsOneWidget);

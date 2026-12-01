@@ -251,7 +251,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                           items: fragrances.items,
                           repository: fragrances.repository,
                           query: view.query,
-                          onAdd: widget.onAddFragrance ?? () {},
                         );
                       },
                     )

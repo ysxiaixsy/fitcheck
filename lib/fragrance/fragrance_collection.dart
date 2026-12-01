@@ -18,12 +18,15 @@ class FragranceCollection extends StatelessWidget {
     required this.items,
     required this.repository,
     required this.query,
-    required this.onAdd,
+    this.onAdd,
   });
   final List<Fragrance> items;
   final FragranceRepository repository;
   final String query;
-  final VoidCallback onAdd;
+
+  /// Shows a floating Add fragrance button when set. The Wardrobe leaves it
+  /// null because its own Add button already offers fragrances.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -145,18 +148,19 @@ class FragranceCollection extends StatelessWidget {
             ),
           ),
         ),
-        Positioned(
-          right: AppSpace.lg,
-          bottom: AppSpace.lg,
-          left: MediaQuery.textScalerOf(context).scale(16) > 24
-              ? AppSpace.lg
-              : null,
-          child: FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add),
-            label: const Text('Add fragrance'),
+        if (onAdd != null)
+          Positioned(
+            right: AppSpace.lg,
+            bottom: AppSpace.lg,
+            left: MediaQuery.textScalerOf(context).scale(16) > 24
+                ? AppSpace.lg
+                : null,
+            child: FilledButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('Add fragrance'),
+            ),
           ),
-        ),
       ],
     );
   }
