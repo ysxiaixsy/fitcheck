@@ -30,6 +30,15 @@ enum LaundryStatus {
 class Occasion {
   const Occasion(this.id, this.name);
   final String id, name;
+
+  /// The reserved ID for "no occasion": an outfit or plan without one picks
+  /// from all clothes. Never shown as a choice, and users cannot create it.
+  static const anyId = 'any';
+  static const any = Occasion(anyId, 'Any');
+
+  /// Whether [name] is reserved: "Any", ignoring case and outer spaces.
+  static bool isReservedName(String name) => name.trim().toLowerCase() == anyId;
+
   static const defaults = [
     Occasion('school', 'School'),
     Occasion('work', 'Work'),
@@ -64,6 +73,14 @@ class ClothingItem {
 
   /// When the item was added. Null for items saved before this field existed.
   final DateTime? createdAt;
+
+  /// Whether this item can be worn for [occasionId]: any item fits
+  /// [Occasion.anyId], and an item without occasions fits every occasion.
+  bool fitsOccasion(String occasionId) =>
+      occasionId == Occasion.anyId ||
+      occasionIds.isEmpty ||
+      occasionIds.contains(occasionId);
+
   LaundryStatus get laundryStatus => !tracksLaundry || wearsSinceWash == 0
       ? LaundryStatus.clean
       : wearsSinceWash >= washAfterWears
@@ -131,9 +148,6 @@ class ClothingDraft {
     }
     if (washAfterWears < 1 || washAfterWears > 3) {
       throw ArgumentError('Wash-after must be 1–3 wears.');
-    }
-    if (occasionIds.isEmpty) {
-      throw ArgumentError('Choose at least one occasion.');
     }
   }
 }

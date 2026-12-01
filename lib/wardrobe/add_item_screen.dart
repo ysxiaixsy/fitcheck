@@ -23,7 +23,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
   final _name = TextEditingController(), _color = TextEditingController();
   ClothingCategory _category = ClothingCategory.top;
   Formality _formality = Formality.casual;
-  final Set<String> _occasions = {'school'};
+  final Set<String> _occasions = {};
   bool _tracks = true, _saving = false, _pickingPhoto = false;
   int _washAfter = 2;
   Uint8List? _photo;
@@ -111,10 +111,6 @@ class _AddItemScreenState extends State<AddItemScreen> {
     if (_saving || _pickingPhoto) return;
     if (!_form.currentState!.validate()) {
       _scrollToStart();
-      return;
-    }
-    if (_occasions.isEmpty) {
-      _showError('Choose at least one occasion.');
       return;
     }
     setState(() {
@@ -304,7 +300,12 @@ class _AddItemScreenState extends State<AddItemScreen> {
                             : (value) => setState(() => _category = value),
                       ),
                       const SizedBox(height: AppSpace.lg),
-                      _label(context, 'Where do you wear it?'),
+                      _label(context, 'Where do you wear it? (optional)'),
+                      Text(
+                        'Leave empty to wear it anywhere.',
+                        style: text.bodySmall?.copyWith(color: c.secondary),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
                       Wrap(
                         spacing: AppSpace.sm,
                         runSpacing: AppSpace.sm,
@@ -588,6 +589,10 @@ class _NewOccasionState extends State<NewOccasionSheet> {
 
   Future<void> _save() async {
     if (_saving) return;
+    if (Occasion.isReservedName(_name.text)) {
+      setState(() => _error = reservedOccasionMessage);
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;

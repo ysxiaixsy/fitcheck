@@ -49,6 +49,9 @@ class MemoryWardrobeRepository implements WardrobeRepository {
     if (name.trim().isEmpty || name.trim().length > 40) {
       throw const WardrobeFailure('Use an occasion name up to 40 characters.');
     }
+    if (Occasion.isReservedName(name)) {
+      throw const WardrobeFailure(reservedOccasionMessage);
+    }
     final occasion = Occasion(name.toLowerCase(), name.trim());
     occasions.add(occasion);
     _occasions.add([...occasions]);
