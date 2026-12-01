@@ -37,7 +37,8 @@ test('real Firebase emulator auth, wardrobe persistence, photo, theme and sign-o
   await expect(page.getByRole('button', {name:'Today', exact:true})).toBeVisible();
   await page.getByRole('button', {name:'Wardrobe', exact:true}).click();
   await expect(page.getByRole('button', {name:/^Navy polo, Navy blue, Clean/})).toBeVisible();
-  await page.getByRole('button', {name:'Add item', exact:true}).click();
+  await page.getByRole('button', {name:'Add', exact:true}).click();
+  await page.getByRole('button', {name:'Clothing item', exact:true}).click();
   await enterText(page, page.getByRole('textbox', {name:/Name/}), 'Beige chinos');
   await enterText(page, page.getByRole('textbox', {name:/Color/}), 'Beige');
   await page.getByRole('button', {name:'Bottom', exact:true}).click();

@@ -4,6 +4,7 @@ import '../planner/saved_for_tag.dart';
 import '../theme/fitcheck_theme.dart';
 import '../widgets/common.dart';
 import '../settings/app_preferences.dart';
+import 'add_choice_sheet.dart';
 import 'add_item_screen.dart';
 import 'wardrobe_models.dart';
 import 'wardrobe_repository.dart';
@@ -103,6 +104,21 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final (sort, filter) = result;
     view.setFilter(filter);
     if (sort != initialSort) await widget.preferences.setWardrobeSort(sort);
+  }
+
+  /// Asks whether to add clothing or a fragrance, then opens that form.
+  Future<void> _add() async {
+    final addFragrance = widget.onAddFragrance;
+    if (addFragrance == null) return widget.onAdd();
+    final choice = await showAddChoiceSheet(context);
+    if (!mounted) return;
+    switch (choice) {
+      case AddChoice.clothing:
+        widget.onAdd();
+      case AddChoice.fragrance:
+        addFragrance();
+      case null:
+    }
   }
 
   @override
@@ -355,16 +371,16 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
           ],
         ),
-        if (!view.showsScents)
-          Positioned(
-            right: AppSpace.lg,
-            bottom: AppSpace.lg,
-            child: FilledButton.icon(
-              onPressed: widget.onAdd,
-              icon: AppSvg('plus', color: c.onAccent),
-              label: const Text('Add item'),
-            ),
+        Positioned(
+          right: AppSpace.lg,
+          bottom: AppSpace.lg,
+          child: FilledButton.icon(
+            key: const Key('wardrobe-add'),
+            onPressed: _add,
+            icon: AppSvg('plus', color: c.onAccent),
+            label: const Text('Add'),
           ),
+        ),
       ],
     );
   }
