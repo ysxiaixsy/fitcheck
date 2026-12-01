@@ -52,7 +52,7 @@ New file `lib/planner/plan.dart`. Firestore path: `users/{uid}/plans/{planId}` (
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `occasionId` | string | Required. Must be a known occasion (default or user-made). |
+| `occasionId` | string | Required. A known occasion (default or user-made), or `any` for a plan without an occasion (Today then picks from all clothes). |
 | `startDate` | string `YYYY-MM-DD` | Required. Local calendar date, same format as `outfitDateKey`. |
 | `endDate` | string `YYYY-MM-DD` | Required. `endDate >= startDate`. Range is at most 14 days. Same as `startDate` for a one-day plan. |
 | `period` | `allDay` \| `morning` \| `afternoon` \| `evening` | Required. |
@@ -123,18 +123,17 @@ Add an optional `period` field to `SavedOutfit` and the rules (`validOutfit` mus
 
 Bottom sheet, `isScrollControlled`, scrollable body, sticky Save button. Title: "New plan" or "Edit plan". Subtitle: the date. Sections in this order:
 
-1. **Occasion** — chips with "+ New", same widget and behavior as in Add item. Required.
+1. **Occasion (optional)** — chips with "+ New", same widget as in Add item, one at a time; tapping the chosen chip again clears it. Helper: "Leave empty to pick from all your clothes. Tap the chosen occasion again to clear it." No occasion saves `any`, and the plan reads "Plan · Morning".
 2. **Time of day** — segmented control: All day, Morning, Afternoon, Evening. Default All day.
 3. **Dates** — "Starts" (the selected date) and "Ends" (default the same date). Each opens the date picker. Ends is limited to Starts + 13 days.
 4. **Repeat** — segmented control: Once, Every &lt;weekday of Starts&gt;, Custom. Custom shows 7 weekday chips (Mon–Sun) and an optional "Until" date. When Ends ≠ Starts, Repeat is set to Once and disabled, with the helper "Plans longer than one day can't repeat."
-5. **Clothes and fragrance** — four option rows: Top, Bottom, Shoes, Fragrance. Each shows "Let FitCheck pick" or the chosen item's name and color. A row opens a picker sheet (reuse the Option row and the Swap sheet pattern from `outfit_sheets.dart`): first row "Let FitCheck pick", then the items of that category that have the chosen occasion. Show every laundry status with its badge. The current choice is pre-selected (HE 1.3). Confirm button: "Use this top", "Use this fragrance", and so on.
+5. **Clothes and fragrance** — four option rows: Top, Bottom, Shoes, Fragrance. Each shows "Let FitCheck pick" or the chosen item's name and color. A row opens a picker sheet (reuse the Option row and the Swap sheet pattern from `outfit_sheets.dart`): first row "Let FitCheck pick", then the items of that category that fit the chosen occasion (those with it or with no occasions; every item without an occasion). Show every laundry status with its badge. The current choice is pre-selected (HE 1.3). Confirm button: "Use this top", "Use this fragrance", and so on.
 6. **Helper text** (Body small, `text/secondary`, AA contrast): "Chosen clothes are saved for this plan. FitCheck won't suggest them in the 7 days before."
 7. **Save plan** — primary, full width.
 
 Validation and errors (inline, under the field, plain words):
 
-- No occasion: "Choose an occasion."
-- Conflict (from `conflicts`): "You already have a Church plan on Sun, Oct 11 (Morning). Change the time of day or edit that plan."
+- Conflict (from `conflicts`): "You already have a Church plan on Sun, Oct 11 (Morning). Change the time of day or edit that plan." Without an occasion: "You already have a plan on Sun, Oct 11 (Morning). …"
 - Write failure: "Couldn't save your plan. Check your connection and try again." The sheet stays open with the user's input.
 
 Closing with unsaved changes (X, scrim, back) asks "Discard this plan?" with **Discard** and **Keep editing** (HE 2.6 pattern).
@@ -150,7 +149,7 @@ Delete: for a plan that occurs once or is a range, delete at once and show the U
 - **Occasion.** Pass the plan's `occasionId` to `resolveOutfitOccasion(plannedOccasionId: ...)`.
 - **Fixed items.** Add a `fixedItems` parameter (category → item) to `OutfitPicker.pick`. A fixed item is used even when its occasion list does not include the plan's occasion. If a fixed item is To wash on the day, do not use it: pick another and show the inline notice "Your planned White sneakers need washing, so FitCheck picked another pair."
 - **Held items.** Pass `reservations(plans, today)` to every `pick` and `swapCandidates` call. Held items do not appear in picks or swap sheets before their day (HE 3.4).
-- **Reason line.** With a plan: "For your Church plan this morning." / "For your Trip plan." (+ the existing matching-formality and temperature parts). With fixed items: "From your Church plan." Keep it one line.
+- **Reason line.** With a plan: "For your Church plan this morning." / "For your Trip plan." (+ the existing matching-formality and temperature parts). With fixed items: "From your Church plan." A plan without an occasion: "For your plan this morning." / "From your plan." With no plan, Today picks from all clean or worn clothes: "Clean pieces that match: all casual." when the three share a formality, otherwise "Clean pieces you haven’t worn lately." Keep it one line.
 - **Fragrance.** If the plan chose a fragrance and there is no saved fragrance pick for that day, Fragrance of the day is that fragrance with the reason "Chosen in your plan."
 - **Laundry notice.** When any held item (next 7 days) is To wash, show the inline notice at the top of Today: "Wash before Sun, Oct 11: White sneakers, Beige chinos" with a **View** button. View opens the Wardrobe with the **To wash** filter on (phase 5; HE 3.7).
 - **Week strip.** Same dots and semantics as the Planner calendar, so both screens agree.
