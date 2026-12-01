@@ -54,11 +54,18 @@ String shortDate(DateTime date) =>
 /// "Oct 11"
 String monthDay(DateTime date) => '${_monthShort[date.month - 1]} ${date.day}';
 
-String occasionName(Iterable<Occasion> occasions, String id) =>
-    occasions.where((occasion) => occasion.id == id).firstOrNull?.name ??
-    'Plan';
+/// A plan's occasion name; null for a plan without one ([Occasion.anyId]) or
+/// whose occasion was removed.
+String? planOccasionName(Iterable<Occasion> occasions, String id) =>
+    id == Occasion.anyId
+    ? null
+    : occasions.where((occasion) => occasion.id == id).firstOrNull?.name;
 
-/// "Church · Morning"
+/// A plan's occasion name, or "Plan" when it has none.
+String occasionName(Iterable<Occasion> occasions, String id) =>
+    planOccasionName(occasions, id) ?? 'Plan';
+
+/// "Church · Morning", or "Plan · Morning" without an occasion.
 String planTitle(PlanDraft plan, Iterable<Occasion> occasions) =>
     '${occasionName(occasions, plan.occasionId)} · ${plan.period.label}';
 

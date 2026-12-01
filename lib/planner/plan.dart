@@ -96,6 +96,7 @@ class PlanDraft {
   static DateTime _day(DateTime date) =>
       DateTime(date.year, date.month, date.day);
 
+  /// [Occasion.anyId] for a plan without an occasion.
   final String occasionId;
   final DateTime startDate, endDate;
   final PlanPeriod period;
@@ -122,7 +123,8 @@ class PlanDraft {
   };
 
   /// Checks the plan's own rules. With [occasions] or [items], also checks
-  /// that the occasion exists and that each chosen item is in its category.
+  /// that the occasion exists ([Occasion.anyId] always does) and that each
+  /// chosen item is in its category.
   void validate({
     Iterable<Occasion>? occasions,
     Iterable<ClothingItem>? items,
@@ -130,7 +132,9 @@ class PlanDraft {
     if (!_validId(occasionId)) {
       throw const PlanFailure('Choose an occasion.');
     }
-    if (occasions != null && !occasions.any((o) => o.id == occasionId)) {
+    if (occasions != null &&
+        occasionId != Occasion.anyId &&
+        !occasions.any((o) => o.id == occasionId)) {
       throw const PlanFailure('Choose an occasion.');
     }
     for (final date in [startDate, endDate, ?repeatUntil]) {

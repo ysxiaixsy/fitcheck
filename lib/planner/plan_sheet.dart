@@ -83,7 +83,7 @@ class _PlanSheetState extends State<PlanSheet> {
   final _chosen = <_Slot, String?>{};
   late final String _initial;
   bool _saving = false;
-  String? _occasionError, _timeError, _repeatError, _saveError;
+  String? _timeError, _repeatError, _saveError;
 
   @override
   void initState() {
@@ -92,7 +92,11 @@ class _PlanSheetState extends State<PlanSheet> {
     _start = dateOnly(widget.date);
     _end = _start;
     if (plan != null) {
-      _occasionId = plan.occasionId;
+      // No occasion ("Any") or a removed one: no chip is chosen.
+      final occasionId = plan.occasionId;
+      if (widget.wardrobe.occasions.any((o) => o.id == occasionId)) {
+        _occasionId = occasionId;
+      }
       _period = plan.period;
       _start = plan.startDate;
       _end = plan.endDate;
@@ -128,7 +132,7 @@ class _PlanSheetState extends State<PlanSheet> {
   PlanDraft _draft() {
     final repeat = _multiDay ? _RepeatMode.once : _repeat;
     return PlanDraft(
-      occasionId: _occasionId ?? '',
+      occasionId: _occasionId ?? Occasion.anyId,
       startDate: _start,
       endDate: _end,
       period: _period,
@@ -212,12 +216,7 @@ class _PlanSheetState extends State<PlanSheet> {
       useSafeArea: true,
       builder: (_) => NewOccasionSheet(repository: widget.wardrobe.repository),
     );
-    if (value != null && mounted) {
-      _change(() {
-        _occasionId = value.id;
-        _occasionError = null;
-      });
-    }
+    if (value != null && mounted) _change(() => _occasionId = value.id);
   }
 
   Future<void> _pickSlot(_Slot slot) async {
@@ -263,10 +262,6 @@ class _PlanSheetState extends State<PlanSheet> {
   Future<void> _save() async {
     if (_saving) return;
     final occasions = widget.wardrobe.occasions;
-    if (_occasionId == null || !occasions.any((o) => o.id == _occasionId)) {
-      setState(() => _occasionError = 'Choose an occasion.');
-      return;
-    }
     final draft = _draft();
     try {
       draft.validate(occasions: occasions);
@@ -281,9 +276,10 @@ class _PlanSheetState extends State<PlanSheet> {
     );
     if (conflict != null) {
       final other = conflict.plan;
+      final name = planOccasionName(occasions, other.occasionId);
       setState(
         () => _timeError =
-            'You already have a ${occasionName(occasions, other.occasionId)} '
+            'You already have a ${name == null ? '' : '$name '}'
             'plan on ${shortDate(conflict.date)} (${other.period.label}). '
             'Change the time of day or edit that plan.',
       );
@@ -397,7 +393,13 @@ class _PlanSheetState extends State<PlanSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Section('Occasion'),
+                      _Section('Occasion (optional)'),
+                      Text(
+                        'Leave empty to pick from all your clothes. Tap the '
+                        'chosen occasion again to clear it.',
+                        style: text.bodySmall?.copyWith(color: c.secondary),
+                      ),
+                      const SizedBox(height: AppSpace.sm),
                       Wrap(
                         spacing: AppSpace.sm,
                         runSpacing: AppSpace.sm,
@@ -408,10 +410,12 @@ class _PlanSheetState extends State<PlanSheet> {
                               selected: _occasionId == occasion.id,
                               onPressed: _saving
                                   ? null
-                                  : () => _change(() {
-                                      _occasionId = occasion.id;
-                                      _occasionError = null;
-                                    }),
+                                  : () => _change(
+                                      () => _occasionId =
+                                          _occasionId == occasion.id
+                                          ? null
+                                          : occasion.id,
+                                    ),
                             ),
                           OutlinedButton(
                             onPressed: _saving ? null : _newOccasion,
@@ -419,7 +423,6 @@ class _PlanSheetState extends State<PlanSheet> {
                           ),
                         ],
                       ),
-                      if (_occasionError != null) _FieldError(_occasionError!),
                       _Section('Time of day'),
                       AppSegments<PlanPeriod>(
                         options: [
@@ -666,8 +669,9 @@ class _SlotChoice {
   final String? id;
 }
 
-/// "Let FitCheck pick", then every item of the slot's category that has the
-/// plan's occasion, in any laundry status. The current choice is selected.
+/// "Let FitCheck pick", then every item of the slot's category that fits the
+/// plan's occasion (all of them without one), in any laundry status. The
+/// current choice is selected.
 class _SlotPickerSheet extends StatefulWidget {
   const _SlotPickerSheet({
     required this.slot,
@@ -701,7 +705,7 @@ class _SlotPickerSheetState extends State<_SlotPickerSheet> {
               if (item.category == slot &&
                   (item.id == widget.selectedId ||
                       widget.occasionId == null ||
-                      item.occasionIds.contains(widget.occasionId)))
+                      item.fitsOccasion(widget.occasionId!)))
                 item,
           ];
     final occasion = widget.occasionId == null
