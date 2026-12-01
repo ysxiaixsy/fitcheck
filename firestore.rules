@@ -12,7 +12,8 @@ service cloud.firestore {
         && d.colorName is string && d.colorName.size() > 0 && d.colorName.size() <= 60
         && d.category in ['top', 'bottom', 'shoes']
         && d.formality in ['casual', 'smartCasual', 'formal']
-        && d.occasionIds is list && d.occasionIds.size() > 0 && d.occasionIds.size() <= 50
+        // No occasions means the item fits any occasion.
+        && d.occasionIds is list && d.occasionIds.size() <= 50
         && d.tracksLaundry is bool
         && d.washAfterWears is int && d.washAfterWears >= 1 && d.washAfterWears <= 3
         && d.wearsSinceWash is int && d.wearsSinceWash >= 0
@@ -30,7 +31,8 @@ service cloud.firestore {
     }
     match /users/{uid}/occasions/{id} {
       allow read, delete: if owner(uid);
-      allow create, update: if owner(uid)
+      // 'any' is reserved for outfits and plans without an occasion.
+      allow create, update: if owner(uid) && id != 'any'
         && request.resource.data.keys().hasOnly(['name', 'isDefault'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40

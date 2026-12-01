@@ -87,6 +87,8 @@ test('valid one-day, range, and repeating plans can be saved', async () => {
     ['weekly', weekly],
     ['forever', { ...weekly, repeatUntil: null, weekdays: [1, 3, 7] }],
     ['chosen', { ...once, topId: 't', bottomId: 'b', fragranceId: 'f' }],
+    // A plan without an occasion stores the reserved ID 'any'.
+    ['no-occasion', { ...once, occasionId: 'any' }],
     ['skips', { ...weekly, skipDates: Array.from({ length: 366 }, () => '2026-10-18') }],
   ]) {
     await assertSucceeds(setDoc(plan(owner, id), record));

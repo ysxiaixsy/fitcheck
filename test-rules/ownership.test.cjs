@@ -31,9 +31,15 @@ test('clothing writes reject missing, invalid, and unrelated fields',async()=>{
   const alice = env.authenticatedContext('alice').firestore();
   for(const invalid of [
     {...item,name:''}, {...item,colorName:''}, {...item,category:'accessory'},
-    {...item,washAfterWears:4}, {...item,wearsSinceWash:-1}, {...item,occasionIds:[]},
+    {...item,washAfterWears:4}, {...item,wearsSinceWash:-1},
+    {...item,occasionIds:'school'}, {...item,occasionIds:Array.from({length:51},(_,i)=>`o${i}`)},
     {...item,arbitraryField:true}, {name:'Incomplete'},
   ]) await assertFails(setDoc(doc(alice,'users/alice/clothes/invalid'),invalid));
+});
+test('clothing without occasions is allowed; it fits any occasion',async()=>{
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(setDoc(doc(alice,'users/alice/clothes/untagged'),{...item,occasionIds:[]}));
+  await assertSucceeds(updateDoc(doc(alice,'users/alice/clothes/top'),{occasionIds:[]}));
 });
 test('clothing createdAt is the server time on create and never changes',async()=>{
   const alice = env.authenticatedContext('alice').firestore();
@@ -55,6 +61,11 @@ test('occasions are owner scoped and validated',async()=>{
   await assertSucceeds(setDoc(doc(alice,'users/alice/occasions/gig'),{name:'Gig',isDefault:false}));
   await assertFails(getDoc(doc(bob,'users/alice/occasions/gig')));
   await assertFails(setDoc(doc(alice,'users/alice/occasions/empty'),{name:'',isDefault:false}));
+});
+test('the reserved occasion ID any cannot be created or changed',async()=>{
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertFails(setDoc(doc(alice,'users/alice/occasions/any'),{name:'Any',isDefault:false}));
+  await assertFails(setDoc(doc(alice,'users/alice/occasions/any'),{name:'Gig',isDefault:false}));
 });
 test('photo uploads require ownership, image type, and a size under 5 MB',async()=>{
   const alice = env.authenticatedContext('alice').storage('demo-fitcheck.appspot.com');
