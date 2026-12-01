@@ -228,7 +228,9 @@ test('a repeating plan holds its shoes, warns before its day, can skip one day, 
   await dialogButton(page, 'Delete').click();
   await expect(snackbar(page, 'Plan deleted.')).toBeVisible();
   await expect(todayCard).toHaveCount(0);
-  await expect(page.locator('flutter-view').getByText('No plan for this day.', { exact: true })).toBeVisible();
+  // Flutter web may expose the empty day's text only as part of its card's name.
+  await expect(page.locator('flutter-view').getByText('No plan for this day.', { exact: true })
+    .or(page.getByRole('group', { name: /No plan for this day\./ })).first()).toBeVisible();
   await expect.poll(async () => (await user.plans()).length).toBe(1);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(todayCard).toBeVisible();
