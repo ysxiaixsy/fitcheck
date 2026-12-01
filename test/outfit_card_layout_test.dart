@@ -75,7 +75,6 @@ void main() {
               ),
               planLine: planLine,
               worn: worn,
-              onWear: () {},
               onSwapAll: () {},
               onSwapItem: (_) {},
               onViewOutfit: () {},
@@ -97,7 +96,6 @@ void main() {
       find.byKey(const Key('outfit-plan-line')),
       find.byKey(const ValueKey('outfit-item-top')),
       find.text('For Church with matching casual pieces.'),
-      find.text('Wear this'),
       find.text('Swap all'),
     ];
     for (var i = 1; i < order.length; i++) {
@@ -112,6 +110,17 @@ void main() {
     );
     expect(planLine.data, 'Church · Morning');
     expect(planLine.style?.fontSize, 12);
+  });
+
+  testWidgets('Wear this is not on the card; Today pins it at the bottom', (
+    tester,
+  ) async {
+    for (final worn in [false, true]) {
+      await pumpCard(tester, worn: worn);
+      expect(find.text('Wear this'), findsNothing);
+      expect(find.text('Worn today'), findsNothing);
+      expect(find.byKey(const Key('outfit-undo-wear')), findsNothing);
+    }
   });
 
   testWidgets('no plan line without a plan', (tester) async {

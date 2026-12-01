@@ -16,15 +16,14 @@ abstract final class OutfitMetrics {
 }
 
 /// A controlled card: the caller owns the suggested/worn state and mutations.
+/// Wear this is not on the card: Today pins it at the bottom (`WearBar`).
 class OutfitCard extends StatelessWidget {
   const OutfitCard({
     super.key,
     required this.outfit,
-    required this.onWear,
     required this.onSwapAll,
     required this.onSwapItem,
     required this.onViewOutfit,
-    this.onUndoWear,
     this.busy = false,
     this.worn = false,
     this.error,
@@ -32,12 +31,11 @@ class OutfitCard extends StatelessWidget {
   });
 
   final OutfitSuggestion outfit;
-  final VoidCallback? onWear, onSwapAll;
+  final VoidCallback? onSwapAll;
   final ValueChanged<ClothingItem>? onSwapItem;
   final VoidCallback onViewOutfit;
 
-  /// Shown as "Undo wear" under "Worn today" while the outfit is worn.
-  final VoidCallback? onUndoWear;
+  /// Busy or worn, the pieces and Swap all can't be changed.
   final bool busy, worn;
   final String? error;
 
@@ -97,29 +95,7 @@ class OutfitCard extends StatelessWidget {
               const SizedBox(height: AppSpace.md),
               InlineMessage(error!, isError: true),
             ],
-            const SizedBox(height: AppSpace.md),
-            FilledButton.icon(
-              onPressed: canChange ? onWear : null,
-              icon: AppSvg(
-                'outfit_check',
-                color: c.onAccent,
-                size: AppSize.iconMedium,
-              ),
-              label: Text(
-                busy
-                    ? 'Saving outfit…'
-                    : worn
-                    ? 'Worn today'
-                    : 'Wear this',
-              ),
-            ),
-            if (worn && onUndoWear != null)
-              TextButton(
-                key: const Key('outfit-undo-wear'),
-                onPressed: busy ? null : onUndoWear,
-                child: const Text('Undo wear'),
-              ),
-            const SizedBox(height: AppSpace.xs),
+            const SizedBox(height: AppSpace.sm),
             Row(
               children: [
                 Expanded(
