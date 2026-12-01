@@ -6,11 +6,12 @@ import 'plan_repository.dart';
 
 class FirestorePlanRepository implements PlanRepository {
   FirestorePlanRepository(String userId, {FirebaseFirestore? database})
-    : _plans = (database ?? FirebaseFirestore.instance)
-          .collection('users')
-          .doc(userId)
-          .collection('plans');
+    : this._(database ?? FirebaseFirestore.instance, userId);
 
+  FirestorePlanRepository._(this._database, String userId)
+    : _plans = _database.collection('users').doc(userId).collection('plans');
+
+  final FirebaseFirestore _database;
   final CollectionReference<Map<String, dynamic>> _plans;
 
   static const _saveError =
@@ -98,27 +99,24 @@ class FirestorePlanRepository implements PlanRepository {
     plan.validate();
     final reference = _plans.doc(plan.id);
     try {
-      // A plan that still exists (Undo of "Only this day") keeps its stored
-      // creation time; a converted DateTime can lose sub-millisecond precision.
-      await reference.update(plan.toMap());
-      return;
-    } on FirebaseException catch (error) {
-      if (error.code != 'not-found') {
-        throw const PlanFailure(
-          'Couldn’t restore your plan. Check your connection and try again.',
-        );
-      }
-    } catch (_) {
-      throw const PlanFailure(
-        'Couldn’t restore your plan. Check your connection and try again.',
-      );
-    }
-    try {
-      await reference.set({
-        ...plan.toMap(),
-        'createdAt': plan.createdAt == null
-            ? FieldValue.serverTimestamp()
-            : Timestamp.fromDate(plan.createdAt!),
+      // Check first rather than trying an update: the rules deny an update of
+      // a missing plan (they compare its stored creation time), so the error
+      // is permission-denied, not not-found.
+      await _database.runTransaction((transaction) async {
+        final snapshot = await transaction.get(reference);
+        if (snapshot.exists) {
+          // Undo of "Only this day": the plan keeps its stored creation time;
+          // a converted DateTime can lose sub-millisecond precision.
+          transaction.update(reference, plan.toMap());
+        } else {
+          // Undo of a delete: re-create the plan with its old creation time.
+          transaction.set(reference, {
+            ...plan.toMap(),
+            'createdAt': plan.createdAt == null
+                ? FieldValue.serverTimestamp()
+                : Timestamp.fromDate(plan.createdAt!),
+          });
+        }
       });
     } catch (_) {
       throw const PlanFailure(

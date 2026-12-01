@@ -79,7 +79,12 @@ class MemoryPlanRepository implements PlanRepository {
   @override
   Future<void> restore(Plan plan) async {
     _fail();
-    plans[plan.id] = plan;
+    // Like Firestore: a plan that still exists keeps its stored creation time;
+    // a deleted one comes back with the plan's own.
+    final existing = plans[plan.id];
+    plans[plan.id] = existing == null
+        ? plan
+        : Plan.fromDraft(plan.id, plan, createdAt: existing.createdAt);
     _emit();
   }
 
