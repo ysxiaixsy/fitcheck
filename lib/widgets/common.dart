@@ -196,6 +196,76 @@ void showSaved(
   }
 }
 
+/// One delete button of [showDeleteChoices]: its label, the value it returns,
+/// and a stable key for tests.
+class DeleteChoice<T> {
+  const DeleteChoice({
+    required this.label,
+    required this.value,
+    this.key = const Key('confirm-delete'),
+  });
+  final String label;
+  final T value;
+  final Key key;
+}
+
+/// The one confirmation every delete uses: a dialog titled with the thing to
+/// delete ("Delete this plan?"), one line on what is lost, a **Keep** button,
+/// and one or more delete buttons in the danger color. Picking a delete
+/// button is the confirmation; Keep, Back, or a tap outside returns null.
+Future<T?> showDeleteChoices<T>(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required List<DeleteChoice<T>> choices,
+}) => showDialog<T>(
+  context: context,
+  builder: (context) {
+    final c = FitCheckColors.of(context);
+    return AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          key: const Key('confirm-keep'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Keep'),
+        ),
+        for (final choice in choices)
+          FilledButton(
+            key: choice.key,
+            style: FilledButton.styleFrom(
+              backgroundColor: c.danger,
+              foregroundColor: c.surface,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg,
+                vertical: AppSpace.md,
+              ),
+            ),
+            onPressed: () => Navigator.pop(context, choice.value),
+            child: Text(choice.label),
+          ),
+      ],
+    );
+  },
+);
+
+/// Asks before a delete with [showDeleteChoices] and a single **Delete**
+/// button. True only when the user picks Delete.
+Future<bool> confirmDelete(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String deleteLabel = 'Delete',
+}) async =>
+    await showDeleteChoices<bool>(
+      context,
+      title: title,
+      message: message,
+      choices: [DeleteChoice(label: deleteLabel, value: true)],
+    ) ??
+    false;
+
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const monthNames = [
   'January',

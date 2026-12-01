@@ -253,59 +253,86 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'detail shows full text and delete requires an inline confirmation',
-    (tester) async {
-      size(tester);
-      final original = _fragrance();
-      final repository = _Repository()..items = [original];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: FitCheckTheme.dark,
-          home: Scaffold(
-            body: FragranceCollection(
-              items: [original],
-              repository: repository,
-              query: '',
-              onAdd: () {},
-            ),
+  testWidgets('detail shows full text and delete asks in a dialog first', (
+    tester,
+  ) async {
+    size(tester);
+    final original = _fragrance();
+    final repository = _Repository()..items = [original];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FitCheckTheme.dark,
+        home: Scaffold(
+          body: FragranceCollection(
+            items: [original],
+            repository: repository,
+            query: '',
+            onAdd: () {},
           ),
         ),
-      );
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await repository.changes.close();
-      });
-      await tester.tap(find.text(original.name));
-      await tester.pumpAndSettle();
-      expect(find.text(original.name), findsOneWidget);
-      expect(find.text(original.scentNotes!), findsOneWidget);
-      expect(find.text('Mild · 20–27°C'), findsOneWidget);
-      expect(find.text('Balanced · 40–70%'), findsOneWidget);
-      await tester.tap(find.text('Delete fragrance'));
-      await tester.pumpAndSettle();
-      expect(repository.deletes, 0);
+      ),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await repository.changes.close();
+    });
+    await tester.tap(find.text(original.name));
+    await tester.pumpAndSettle();
+    expect(find.text(original.name), findsOneWidget);
+    expect(find.text(original.scentNotes!), findsOneWidget);
+    expect(find.text('Mild · 20–27°C'), findsOneWidget);
+    expect(find.text('Balanced · 40–70%'), findsOneWidget);
+    await tester.tap(find.text('Delete fragrance'));
+    await tester.pumpAndSettle();
+    expect(repository.deletes, 0);
+    expect(find.text('Delete this fragrance?'), findsOneWidget);
+    expect(
+      find.text('${original.name} will be removed from your collection.'),
+      findsOneWidget,
+    );
+    expect(find.text('Confirm delete fragrance'), findsNothing);
+    for (final key in ['confirm-keep', 'confirm-delete']) {
       expect(
-        find.text('Delete this fragrance from your collection?'),
-        findsOneWidget,
+        tester.getSize(find.byKey(Key(key))).height,
+        greaterThanOrEqualTo(48),
       );
-      await tester.tap(find.text('Keep fragrance'));
-      await tester.pumpAndSettle();
-      expect(repository.deletes, 0);
-      await tester.tap(find.text('Delete fragrance'));
-      await tester.pumpAndSettle();
-      repository.failDelete = true;
-      await tester.tap(find.text('Confirm delete fragrance'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Could not delete this fragrance. Try again.'),
-        findsOneWidget,
-      );
-      repository.failDelete = false;
-      await tester.tap(find.text('Confirm delete fragrance'));
-      await tester.pumpAndSettle();
-      expect(repository.items, isEmpty);
-      expect(repository.deletes, 2);
-    },
-  );
+    }
+    final colors = FitCheckColors.of(
+      tester.element(find.byKey(const Key('confirm-delete'))),
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('confirm-delete')))
+          .style
+          ?.backgroundColor
+          ?.resolve({}),
+      colors.danger,
+    );
+
+    // Keep closes the dialog; the fragrance stays.
+    await tester.tap(find.byKey(const Key('confirm-keep')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this fragrance?'), findsNothing);
+    expect(repository.deletes, 0);
+    expect(find.text(original.name), findsOneWidget);
+
+    // A failed delete stays inline on the detail screen.
+    repository.failDelete = true;
+    await tester.tap(find.text('Delete fragrance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-delete')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not delete this fragrance. Try again.'),
+      findsOneWidget,
+    );
+    repository.failDelete = false;
+    await tester.tap(find.text('Delete fragrance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit fragrance'), findsNothing, reason: 'detail closed');
+    expect(repository.items, isEmpty);
+    expect(repository.deletes, 2);
+  });
 }

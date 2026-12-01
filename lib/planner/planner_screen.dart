@@ -86,37 +86,40 @@ class _PlannerScreenState extends State<PlannerScreen> {
   Future<void> _delete(Plan plan) async {
     if (_busy) return;
     final day = _selected;
-    var choice = _DeleteChoice.every;
+    final title = planTitle(plan, widget.wardrobe.occasions);
+    final _DeleteChoice? choice;
     if (plan.repeat == PlanRepeat.weekly) {
-      final picked = await showDialog<_DeleteChoice>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Delete this plan?'),
-          content: Text(
-            'Remove only ${shortDate(day)}, or every day of this plan.',
+      choice = await showDeleteChoices<_DeleteChoice>(
+        context,
+        title: 'Delete this plan?',
+        message:
+            '$title: remove only ${shortDate(day)}, or every day of this '
+            'plan.',
+        choices: [
+          DeleteChoice(
+            key: const Key('delete-only-day'),
+            label: 'Only ${shortDate(day)}',
+            value: _DeleteChoice.onlyThisDay,
           ),
-          actions: [
-            TextButton(
-              key: const Key('delete-only-day'),
-              onPressed: () =>
-                  Navigator.pop(context, _DeleteChoice.onlyThisDay),
-              child: Text('Only ${shortDate(day)}'),
-            ),
-            TextButton(
-              key: const Key('delete-every-day'),
-              onPressed: () => Navigator.pop(context, _DeleteChoice.every),
-              child: Text(repeatDays(plan.weekdays)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
+          DeleteChoice(
+            key: const Key('delete-every-day'),
+            label: repeatDays(plan.weekdays),
+            value: _DeleteChoice.every,
+          ),
+        ],
       );
-      if (picked == null || !mounted) return;
-      choice = picked;
+    } else {
+      final when = plan.startDate == plan.endDate
+          ? 'on ${shortDate(plan.startDate)}'
+          : 'for ${planRule(plan)}';
+      final confirmed = await confirmDelete(
+        context,
+        title: 'Delete this plan?',
+        message: '$title $when will be removed.',
+      );
+      choice = confirmed ? _DeleteChoice.every : null;
     }
+    if (choice == null || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
