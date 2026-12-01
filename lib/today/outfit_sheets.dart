@@ -123,7 +123,9 @@ class _SwapItemsSheetState extends State<SwapItemsSheet> {
                         ),
                         const SizedBox(height: AppSpace.xxs),
                         Text(
-                          'Available ${widget.category.plural.toLowerCase()} for ${widget.occasion.name}.',
+                          widget.occasion.id == Occasion.anyId
+                              ? 'Available ${widget.category.plural.toLowerCase()}.'
+                              : 'Available ${widget.category.plural.toLowerCase()} for ${widget.occasion.name}.',
                           style: text.bodySmall?.copyWith(color: c.secondary),
                         ),
                       ],
@@ -148,7 +150,9 @@ class _SwapItemsSheetState extends State<SwapItemsSheet> {
                         vertical: AppSpace.lg,
                       ),
                       child: Text(
-                        'No available ${widget.category.plural.toLowerCase()} for this occasion.',
+                        widget.occasion.id == Occasion.anyId
+                            ? 'No available ${widget.category.plural.toLowerCase()}.'
+                            : 'No available ${widget.category.plural.toLowerCase()} for this occasion.',
                         style: text.bodyMedium?.copyWith(color: c.secondary),
                       ),
                     ),

@@ -245,9 +245,10 @@ final class SavedOutfit {
   }) {
     final byId = {for (final item in items) item.id: item};
     final top = byId[topId], bottom = byId[bottomId], shoes = byId[shoesId];
-    final occasion = occasions
-        .where((value) => value.id == occasionId)
-        .firstOrNull;
+    // "Any" is not one of the user's occasions, but always resolves.
+    final occasion = occasionId == Occasion.anyId
+        ? Occasion.any
+        : occasions.where((value) => value.id == occasionId).firstOrNull;
     if (top == null ||
         bottom == null ||
         shoes == null ||

@@ -120,6 +120,16 @@ void main() {
     expect(store.error, isNull);
   });
 
+  test('the reserved Any occasion is never listed', () async {
+    repository.occasionStreams.single.add([
+      ...Occasion.defaults,
+      const Occasion('any', 'Any'),
+    ]);
+    await flushStreams();
+    expect(store.occasions.map((o) => o.id), isNot(contains('any')));
+    expect(store.occasions, hasLength(Occasion.defaults.length));
+  });
+
   test('recovering occasions does not hide a clothing read error', () async {
     repository.itemStreams.single.addError(StateError('Clothing read failed'));
     await flushStreams();

@@ -12,14 +12,16 @@ class TodayScreen extends StatelessWidget {
     required this.onAddFragrance,
     this.now,
     this.readyCategories = const {},
-    this.occasionName,
+    this.occasion,
     this.fragrance,
     this.planCount,
   });
   final VoidCallback onAddClothes, onAddFragrance;
   final DateTime? now;
   final Set<ClothingCategory> readyCategories;
-  final String? occasionName;
+
+  /// The occasion still missing pieces; null while the wardrobe is empty.
+  final Occasion? occasion;
   final Widget? fragrance;
   final int Function(DateTime day)? planCount;
   @override
@@ -45,9 +47,11 @@ class TodayScreen extends StatelessWidget {
                 Text('Let’s add your clothes', style: text.titleLarge),
                 const SizedBox(height: AppSpace.xs),
                 Text(
-                  occasionName == null
+                  occasion == null
                       ? 'Add a top, a bottom, and shoes. Then FitCheck can pick your outfit every morning.'
-                      : 'Add or wash the missing pieces for $occasionName. Only clean or worn clothes can be picked.',
+                      : occasion!.id == Occasion.anyId
+                      ? 'Add or wash the missing pieces. Only clean or worn clothes can be picked.'
+                      : 'Add or wash the missing pieces for ${occasion!.name}. Only clean or worn clothes can be picked.',
                   style: text.bodyMedium?.copyWith(color: colors.secondary),
                 ),
                 const SizedBox(height: AppSpace.lg),
@@ -80,7 +84,7 @@ class TodayScreen extends StatelessWidget {
                             Text(
                               readyCategories.contains(category)
                                   ? 'Ready'
-                                  : occasionName == null
+                                  : occasion == null
                                   ? 'Not added yet'
                                   : 'Needs a clean piece',
                               style: text.bodySmall?.copyWith(

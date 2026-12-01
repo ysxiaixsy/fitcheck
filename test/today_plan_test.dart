@@ -158,6 +158,31 @@ void main() {
       ) as OutfitSuggestion;
       expect(pick.reason, 'For your Trip plan with matching casual pieces.');
     });
+
+    test('a plan without an occasion says "your plan"', () {
+      OutfitSuggestion pickFor(
+        PlanPeriod period, {
+        Map<ClothingCategory, ClothingItem> fixed = const {},
+      }) => const OutfitPicker().pick(
+        items: items,
+        date: sunday,
+        occasion: Occasion.any,
+        fixedItems: fixed,
+        planPeriod: period,
+      ) as OutfitSuggestion;
+      expect(
+        pickFor(PlanPeriod.morning).reason,
+        'For your plan this morning with matching casual pieces.',
+      );
+      expect(
+        pickFor(PlanPeriod.allDay).reason,
+        'For your plan with matching casual pieces.',
+      );
+      expect(
+        pickFor(PlanPeriod.evening, fixed: {ClothingCategory.top: tee}).reason,
+        'From your plan.',
+      );
+    });
   });
 
   group('schedule helpers', () {
@@ -305,5 +330,132 @@ void main() {
       find.text('For your Church plan with matching casual pieces.'),
       findsOneWidget,
     );
+  });
+
+  group('optional occasions', () {
+    testWidgets('with no plan, Today picks from all clothes as Any', (
+      tester,
+    ) async {
+      final church = piece(
+        'church-tee',
+        'Church tee',
+        ClothingCategory.top,
+        occasions: const ['church'],
+      );
+      final plain = piece(
+        'plain-chinos',
+        'Plain chinos',
+        ClothingCategory.bottom,
+        occasions: const [],
+      );
+      final school = piece(
+        'school-sneakers',
+        'School sneakers',
+        ClothingCategory.shoes,
+        occasions: const ['school'],
+      );
+      final harness = Harness(items: [church, plain, school]);
+      await harness.pump(tester, DateTime(2026, 10, 5, 8));
+      expect(find.text('Church tee'), findsOneWidget);
+      expect(find.text('Plain chinos'), findsOneWidget);
+      expect(find.text('School sneakers'), findsOneWidget);
+      expect(find.text('Clean pieces that match: all casual.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Wear this'));
+      await tester.tap(find.text('Wear this'));
+      await tester.pumpAndSettle();
+      final record = harness.outfits.records['2026-10-05']!;
+      expect(record.occasionId, Occasion.anyId);
+      expect(record.worn, isTrue);
+    });
+
+    testWidgets('with no plan and missing pieces, no occasion is named', (
+      tester,
+    ) async {
+      final harness = Harness(items: [tee]);
+      await harness.pump(tester, DateTime(2026, 10, 5, 8));
+      expect(
+        find.text(
+          'Add or wash the missing pieces. Only clean or worn clothes can be '
+          'picked.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an earlier pick for a real occasion still shows; a swap '
+        'uses Any', (tester) async {
+      final shirt = piece('shirt', 'Blue shirt', ClothingCategory.top);
+      final harness = Harness(items: [tee, shirt, chinos, sneakers, loafers]);
+      await harness.outfits.saveSuggestion(
+        OutfitSuggestion(
+          date: DateTime(2026, 10, 5),
+          occasion: const Occasion('work', 'Work'),
+          top: tee,
+          bottom: chinos,
+          shoes: loafers,
+          reason: 'For Work with matching casual pieces.',
+        ),
+      );
+      await harness.pump(tester, DateTime(2026, 10, 5, 8));
+      expect(
+        find.text('For Work with matching casual pieces.'),
+        findsOneWidget,
+      );
+      expect(find.text('Brown loafers'), findsOneWidget);
+      expect(harness.outfits.records['2026-10-05']!.occasionId, 'work');
+
+      await tester.tap(find.byKey(const ValueKey('outfit-item-tee')));
+      await tester.pumpAndSettle();
+      expect(find.text('Available tops.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('swap-option-shirt')));
+      await tester.pump();
+      await tester.tap(find.text('Use this top'));
+      await tester.pumpAndSettle();
+      expect(find.text('Top changed to Blue shirt.'), findsOneWidget);
+      final record = harness.outfits.records['2026-10-05']!;
+      expect(record.occasionId, Occasion.anyId);
+      expect(record.topId, 'shirt');
+      expect(record.shoesId, 'loafers');
+      expect(find.text('Blue shirt'), findsOneWidget);
+      expect(find.text('Clean pieces that match: all casual.'), findsOneWidget);
+    });
+
+    testWidgets('a plan without an occasion names "your plan"', (tester) async {
+      final harness = Harness(
+        items: [tee, chinos, sneakers, loafers],
+        plans: [
+          plan('m', Occasion.anyId, period: PlanPeriod.morning),
+          plan('e', 'date', period: PlanPeriod.evening),
+        ],
+      );
+      await harness.pump(tester, DateTime(2026, 10, 11, 9));
+      expect(find.text('Morning · Plan'), findsOneWidget);
+      expect(find.text('Plan · Morning'), findsOneWidget);
+      expect(
+        find.text('For your plan this morning with matching casual pieces.'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Wear this'));
+      await tester.tap(find.text('Wear this'));
+      await tester.pumpAndSettle();
+      expect(
+        harness.outfits.records['2026-10-11_morning']!.occasionId,
+        Occasion.anyId,
+      );
+    });
+
+    testWidgets('a plan without an occasion uses its chosen clothes', (
+      tester,
+    ) async {
+      final harness = Harness(
+        items: [tee, chinos, sneakers, loafers],
+        plans: [plan('p', Occasion.anyId, shoesId: 'loafers')],
+      );
+      await harness.pump(tester, DateTime(2026, 10, 11, 9));
+      expect(find.text('Plan · All day'), findsOneWidget);
+      expect(find.text('From your plan.'), findsOneWidget);
+      expect(find.text('Brown loafers'), findsOneWidget);
+    });
   });
 }

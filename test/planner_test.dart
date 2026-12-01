@@ -168,11 +168,7 @@ void main() {
     // they wrap as whole-word chips rather than breaking the word.
     expect(find.widgetWithText(AppChoice, 'Afternoon'), findsOneWidget);
 
-    await tapVisible(tester, find.byKey(const Key('save-plan')));
-    expect(find.text('Choose an occasion.'), findsOneWidget);
-
     await tapVisible(tester, find.text('Church'));
-    expect(find.text('Choose an occasion.'), findsNothing);
     await tapVisible(tester, find.text('Every Sunday'));
     await tapVisible(tester, find.byKey(const Key('plan-slot-shoes')));
     // Only shoes for the plan's occasion are listed, every laundry status.
@@ -260,6 +256,114 @@ void main() {
     expect(find.text('Plan saved for Sun, Oct 11.'), findsOneWidget);
     expect(find.text('Church · Morning'), findsOneWidget);
     expect(find.text('Church · Evening'), findsOneWidget);
+  });
+
+  testWidgets('a plan saves without an occasion and offers all clothes', (
+    tester,
+  ) async {
+    final harness = Harness(
+      items: const [
+        sneakers,
+        loafers,
+        polo,
+        ClothingItem(
+          id: 'tee',
+          name: 'White tee',
+          colorName: 'White',
+          category: ClothingCategory.top,
+          formality: Formality.casual,
+          occasionIds: [],
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    await tapVisible(tester, find.byKey(const Key('add-plan')));
+    expect(find.text('Occasion (optional)'), findsOneWidget);
+    expect(
+      find.text(
+        'Leave empty to pick from all your clothes. Tap the chosen occasion '
+        'again to clear it.',
+      ),
+      findsOneWidget,
+    );
+
+    // A chosen occasion is cleared by tapping it again.
+    await tapVisible(tester, find.widgetWithText(AppChoice, 'Church'));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(AppChoice, '✓ Church'));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsNothing);
+    // "Any" is never offered as an occasion.
+    expect(find.widgetWithText(AppChoice, 'Any'), findsNothing);
+
+    // Without an occasion, every top is offered, tagged or not.
+    await tapVisible(tester, find.byKey(const Key('plan-slot-top')));
+    expect(find.text('Navy polo'), findsOneWidget);
+    expect(find.text('White tee'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const ValueKey('slot-option-tee')));
+    await tapVisible(tester, find.byKey(const Key('confirm-slot')));
+
+    await tapVisible(tester, find.text('Morning').last);
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(find.text('Plan saved for Sun, Oct 11.'), findsOneWidget);
+    final saved = harness.planRepository.plans.values.single;
+    expect(saved.occasionId, Occasion.anyId);
+    expect(saved.topId, 'tee');
+    expect(find.text('Plan · Morning'), findsOneWidget);
+  });
+
+  testWidgets('the conflict message leaves out a missing occasion', (
+    tester,
+  ) async {
+    final harness = Harness(
+      plans: [
+        Plan(
+          id: 'any-plan',
+          occasionId: Occasion.anyId,
+          startDate: sunday,
+          period: PlanPeriod.morning,
+          createdAt: DateTime(2026, 9, 1),
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    await tapVisible(tester, find.byKey(const Key('add-plan')));
+    await tapVisible(tester, find.text('Morning').last);
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(
+      find.text(
+        'You already have a plan on Sun, Oct 11 (Morning). Change the time '
+        'of day or edit that plan.',
+      ),
+      findsOneWidget,
+    );
+    expect(harness.planRepository.plans, hasLength(1));
+  });
+
+  testWidgets('editing a plan without an occasion keeps none chosen', (
+    tester,
+  ) async {
+    final harness = Harness(
+      plans: [
+        Plan(
+          id: 'any-plan',
+          occasionId: Occasion.anyId,
+          startDate: sunday,
+          createdAt: DateTime(2026, 9, 1),
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    expect(find.text('Plan · All day'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const ValueKey('edit-plan-any-plan')));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsNothing);
+    expect(find.widgetWithText(AppChoice, 'Church'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(AppChoice, 'Church'));
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(harness.planRepository.plans['any-plan']!.occasionId, 'church');
+    expect(find.text('Church · All day'), findsOneWidget);
   });
 
   testWidgets('closing with changes asks before discarding them', (

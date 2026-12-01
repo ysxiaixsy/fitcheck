@@ -186,4 +186,64 @@ void main() {
     expect(repository.occasions.last.name, 'Gallery opening');
     expect(tester.takeException(), isNull);
   });
+
+  test('a draft without occasions is valid', () {
+    const draft = ClothingDraft(
+      name: 'White tee',
+      colorName: 'White',
+      category: ClothingCategory.top,
+      formality: Formality.casual,
+      occasionIds: [],
+      tracksLaundry: true,
+      washAfterWears: 2,
+    );
+    expect(draft.validate, returnsNormally);
+  });
+
+  testWidgets('occasions are optional and none is chosen at first', (
+    tester,
+  ) async {
+    final repository = _ControlledRepository();
+    await openForm(tester, repository);
+    expect(find.text('Where do you wear it? (optional)'), findsOneWidget);
+    expect(find.text('Leave empty to wear it anywhere.'), findsOneWidget);
+    expect(find.textContaining('✓'), findsNothing);
+    await tester.enterText(find.byKey(const Key('item-name')), 'White tee');
+    await tester.enterText(find.byKey(const Key('item-color')), 'White');
+    await tester.tap(find.byKey(const Key('save-item')));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose at least one occasion.'), findsNothing);
+    expect(repository.items.single.occasionIds, isEmpty);
+    expect(find.text('White tee added.'), findsOneWidget);
+  });
+
+  testWidgets('“Any” cannot be a new occasion and is never a choice', (
+    tester,
+  ) async {
+    final repository = _ControlledRepository()
+      ..occasions.add(const Occasion('any', 'Any'));
+    await openForm(tester, repository);
+    expect(find.widgetWithText(AppChoice, 'Any'), findsNothing);
+    expect(find.widgetWithText(AppChoice, 'School'), findsOneWidget);
+    await tester.ensureVisible(find.text('+ New'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ New'));
+    await tester.pumpAndSettle();
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Occasion name',
+    );
+    final count = repository.occasions.length;
+    await tester.enterText(field, '  ANY ');
+    await tester.tap(find.text('Save occasion'));
+    await tester.pumpAndSettle();
+    expect(find.text(reservedOccasionMessage), findsOneWidget);
+    expect(repository.occasions, hasLength(count));
+    expect(find.text('New occasion'), findsOneWidget);
+    await expectLater(
+      repository.addOccasion('Any'),
+      throwsA(isA<WardrobeFailure>()),
+    );
+  });
 }

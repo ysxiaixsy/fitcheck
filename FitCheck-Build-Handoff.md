@@ -62,9 +62,9 @@ All data belongs to one user. Occasions are user-defined; formality is a fixed e
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| ClothingItem | `id, name, colorName, category (top, bottom, shoes), formality (casual, smartCasual, formal), occasionIds[], photo?, laundryStatus, tracksLaundry, washAfterWears (1–3), wearsSinceWash` | `colorName` is required text, shown on every view of the item |
+| ClothingItem | `id, name, colorName, category (top, bottom, shoes), formality (casual, smartCasual, formal), occasionIds[], photo?, laundryStatus, tracksLaundry, washAfterWears (1–3), wearsSinceWash` | `colorName` is required text, shown on every view of the item. `occasionIds` is optional: an item with none fits any occasion |
 | Fragrance | `id, name, scentNotes?, weatherFit (temperature band, humidity band), photo?` | Bands drive the weather ranking |
-| Occasion | `id, name, isDefault` | Seed with School, Work, Church, Date; user adds more with + New |
+| Occasion | `id, name, isDefault` | Seed with School, Work, Church, Date; user adds more with + New. The ID `any` ("Any") is reserved for outfits and plans without an occasion: never shown as a chip, and users can't create it |
 | Plan | `id, occasionId, startDate, endDate, period (allDay, morning, afternoon, evening), repeat (once, weekly), weekdays[], repeatUntil?, topId?, bottomId?, shoesId?, fragranceId?, skipDates[], createdAt` | Today reads the occasion and chosen items for the current period from here. A null item means "Let FitCheck pick". Held items are computed (7 days before the next occurrence), not stored. See [the planner update handoff](docs/planner-update-handoff.md) |
 | OutfitPick | `date, topId, bottomId, shoesId, fragranceId, reason, status (suggested, worn)` | One per day, or one per period on a day with Morning, Afternoon, or Evening plans; Wear this sets `worn` |
 | UserSettings | `location, reminders on/off, theme (light, dark)` | Location feeds the weather |
@@ -83,8 +83,8 @@ Laundry status has 4 values, each shown with an icon and a word:
 The first version uses simple, explainable rules, not machine learning; every pick must produce a reason the user can read.
 
 1. **Outfit of the day**
-   1. Find today's occasion from the Plan; with no plan, use the user's most common occasion.
-   2. Candidates per category = items with that occasion and status Clean or Worn (Reserved only if held for today).
+   1. Find today's occasion from the Plan. With no plan, or a plan without an occasion, use "Any": every item qualifies, whatever its occasions.
+   2. Candidates per category = items with that occasion, or with no occasions (they fit any occasion), and status Clean or Worn (Reserved only if held for today).
    3. Pick one top, one bottom and one shoes; prefer items worn least recently and a matching formality across the three.
    4. Fewer than one candidate in any category → show the new-user empty state for that category.
 2. **Swap one item** — open the sheet with the other candidates of that category (same filter as step 1.2); the current pick is listed first and marked.
