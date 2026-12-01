@@ -77,7 +77,8 @@ test('fragrance collection, weather ranking, chosen scent persistence and deleti
 
   await openScents(page);
   await expect(page.getByRole('button', { name: `${warm}, Warm, Humid`, exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Add fragrance', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Fragrance', exact: true }).click();
   await enterText(page, page.getByRole('textbox', { name: /Fragrance name/ }), 'Cedar evening');
   await enterText(page, page.getByRole('textbox', { name: /Scent notes/ }), 'Dry cedar and sandalwood.');
   await chooseBands(page, 'Cool · below 20°C', 'Dry · below 40%');

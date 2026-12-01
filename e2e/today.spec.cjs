@@ -8,7 +8,8 @@ async function enableSemantics(page) {
 }
 
 async function addItem(page, item) {
-  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Clothing item', exact: true }).click();
   await enterText(page, page.getByRole('textbox', { name: /Name/ }), item.name);
   await enterText(page, page.getByRole('textbox', { name: /Color/ }), item.color);
   await page.getByRole('button', { name: item.category, exact: true }).click();
