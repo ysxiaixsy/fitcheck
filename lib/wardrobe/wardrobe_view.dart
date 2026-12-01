@@ -40,7 +40,8 @@ enum WardrobeSort {
 }
 
 /// The Sort & filter sheet's filters. Within a group any selected value
-/// matches; across groups every non-empty group must match.
+/// matches; across groups every non-empty group must match. An item without
+/// occasions fits any occasion, so it matches every occasion filter.
 @immutable
 class WardrobeFilter {
   const WardrobeFilter({
@@ -61,7 +62,7 @@ class WardrobeFilter {
 
   bool matches(ClothingItem item) =>
       (laundry.isEmpty || laundry.contains(item.laundryStatus)) &&
-      (occasionIds.isEmpty || item.occasionIds.any(occasionIds.contains)) &&
+      (occasionIds.isEmpty || occasionIds.any(item.fitsOccasion)) &&
       (formality.isEmpty || formality.contains(item.formality));
 
   WardrobeFilter copyWith({

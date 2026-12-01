@@ -8,7 +8,8 @@ async function enableSemantics(page) {
 }
 
 async function addItem(page, item) {
-  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Clothing item', exact: true }).click();
   await enterText(page, page.getByRole('textbox', { name: /Name/ }), item.name);
   await enterText(page, page.getByRole('textbox', { name: /Color/ }), item.color);
   await page.getByRole('button', { name: item.category, exact: true }).click();
@@ -70,7 +71,8 @@ test('Today swaps, full outfit details and one persisted daily wear', async ({ p
   for (const item of [...tops, bottom, shoes]) await addItem(page, item);
 
   await page.getByRole('button', { name: 'Today', exact: true }).click();
-  const reason = page.getByRole('group', { name: /^Outfit of the day For School with matching casual pieces\./ });
+  // No plan and no occasions on these items: Today picks from all clothes.
+  const reason = page.getByRole('group', { name: /^Outfit of the day Clean pieces that match: all casual\./ });
   await expect(reason).toBeVisible();
   const topButton = page.getByRole('button', { name: /^Change top: / });
   await expect(topButton).toBeVisible();

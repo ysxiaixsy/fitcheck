@@ -45,7 +45,11 @@ class WardrobeStore extends ChangeNotifier {
     _occasions = repository.watchOccasions().listen(
       (values) {
         if (_disposed || generation != _generation) return;
-        occasions = values;
+        // "Any" is never a choice, even if a stored occasion has its ID.
+        occasions = [
+          for (final value in values)
+            if (value.id != Occasion.anyId) value,
+        ];
         _occasionsError = null;
         notifyListeners();
       },

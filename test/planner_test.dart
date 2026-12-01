@@ -168,11 +168,7 @@ void main() {
     // they wrap as whole-word chips rather than breaking the word.
     expect(find.widgetWithText(AppChoice, 'Afternoon'), findsOneWidget);
 
-    await tapVisible(tester, find.byKey(const Key('save-plan')));
-    expect(find.text('Choose an occasion.'), findsOneWidget);
-
     await tapVisible(tester, find.text('Church'));
-    expect(find.text('Choose an occasion.'), findsNothing);
     await tapVisible(tester, find.text('Every Sunday'));
     await tapVisible(tester, find.byKey(const Key('plan-slot-shoes')));
     // Only shoes for the plan's occasion are listed, every laundry status.
@@ -262,6 +258,114 @@ void main() {
     expect(find.text('Church · Evening'), findsOneWidget);
   });
 
+  testWidgets('a plan saves without an occasion and offers all clothes', (
+    tester,
+  ) async {
+    final harness = Harness(
+      items: const [
+        sneakers,
+        loafers,
+        polo,
+        ClothingItem(
+          id: 'tee',
+          name: 'White tee',
+          colorName: 'White',
+          category: ClothingCategory.top,
+          formality: Formality.casual,
+          occasionIds: [],
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    await tapVisible(tester, find.byKey(const Key('add-plan')));
+    expect(find.text('Occasion (optional)'), findsOneWidget);
+    expect(
+      find.text(
+        'Leave empty to pick from all your clothes. Tap the chosen occasion '
+        'again to clear it.',
+      ),
+      findsOneWidget,
+    );
+
+    // A chosen occasion is cleared by tapping it again.
+    await tapVisible(tester, find.widgetWithText(AppChoice, 'Church'));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(AppChoice, '✓ Church'));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsNothing);
+    // "Any" is never offered as an occasion.
+    expect(find.widgetWithText(AppChoice, 'Any'), findsNothing);
+
+    // Without an occasion, every top is offered, tagged or not.
+    await tapVisible(tester, find.byKey(const Key('plan-slot-top')));
+    expect(find.text('Navy polo'), findsOneWidget);
+    expect(find.text('White tee'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const ValueKey('slot-option-tee')));
+    await tapVisible(tester, find.byKey(const Key('confirm-slot')));
+
+    await tapVisible(tester, find.text('Morning').last);
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(find.text('Plan saved for Sun, Oct 11.'), findsOneWidget);
+    final saved = harness.planRepository.plans.values.single;
+    expect(saved.occasionId, Occasion.anyId);
+    expect(saved.topId, 'tee');
+    expect(find.text('Plan · Morning'), findsOneWidget);
+  });
+
+  testWidgets('the conflict message leaves out a missing occasion', (
+    tester,
+  ) async {
+    final harness = Harness(
+      plans: [
+        Plan(
+          id: 'any-plan',
+          occasionId: Occasion.anyId,
+          startDate: sunday,
+          period: PlanPeriod.morning,
+          createdAt: DateTime(2026, 9, 1),
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    await tapVisible(tester, find.byKey(const Key('add-plan')));
+    await tapVisible(tester, find.text('Morning').last);
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(
+      find.text(
+        'You already have a plan on Sun, Oct 11 (Morning). Change the time '
+        'of day or edit that plan.',
+      ),
+      findsOneWidget,
+    );
+    expect(harness.planRepository.plans, hasLength(1));
+  });
+
+  testWidgets('editing a plan without an occasion keeps none chosen', (
+    tester,
+  ) async {
+    final harness = Harness(
+      plans: [
+        Plan(
+          id: 'any-plan',
+          occasionId: Occasion.anyId,
+          startDate: sunday,
+          createdAt: DateTime(2026, 9, 1),
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    expect(find.text('Plan · All day'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const ValueKey('edit-plan-any-plan')));
+    expect(find.widgetWithText(AppChoice, '✓ Church'), findsNothing);
+    expect(find.widgetWithText(AppChoice, 'Church'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(AppChoice, 'Church'));
+    await tapVisible(tester, find.byKey(const Key('save-plan')));
+    expect(harness.planRepository.plans['any-plan']!.occasionId, 'church');
+    expect(find.text('Church · All day'), findsOneWidget);
+  });
+
   testWidgets('closing with changes asks before discarding them', (
     tester,
   ) async {
@@ -348,8 +452,43 @@ void main() {
       find.byKey(const ValueKey('delete-plan-church-plan')),
     );
     expect(find.text('Delete this plan?'), findsOneWidget);
+    expect(
+      find.text(
+        'Church · All day: remove only Sun, Oct 11, or every day of this '
+        'plan.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Only Sun, Oct 11'), findsOneWidget);
     expect(find.text('Every Sunday'), findsWidgets);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.byKey(const Key('confirm-delete')), findsNothing);
+    final colors = FitCheckColors.of(
+      tester.element(find.byKey(const Key('delete-only-day'))),
+    );
+    for (final key in ['delete-only-day', 'delete-every-day']) {
+      final button = tester.widget<FilledButton>(find.byKey(Key(key)));
+      expect(
+        button.style?.backgroundColor?.resolve({}),
+        colors.danger,
+        reason: '$key is styled as a delete action',
+      );
+      expect(
+        tester.getSize(find.byKey(Key(key))).height,
+        greaterThanOrEqualTo(48),
+      );
+    }
+
+    // Keep closes the dialog and changes nothing.
+    await tapVisible(tester, find.byKey(const Key('confirm-keep')));
+    expect(find.text('Delete this plan?'), findsNothing);
+    expect(harness.planRepository.plans['church-plan']!.skipDates, isEmpty);
+    expect(find.text('Church · All day'), findsOneWidget);
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('delete-plan-church-plan')),
+    );
     await tapVisible(tester, find.byKey(const Key('delete-only-day')));
     expect(find.text('No plan for this day.'), findsOneWidget);
     expect(dotOn(10, 11), findsNothing);
@@ -371,7 +510,7 @@ void main() {
     expect(dotOn(10, 25), findsNothing);
   });
 
-  testWidgets('a one-time plan is deleted at once', (tester) async {
+  testWidgets('a one-time plan asks before it is deleted', (tester) async {
     final harness = Harness(plans: [churchPlan()]);
     await harness.pump(tester);
     await selectDay(tester, sunday);
@@ -379,12 +518,77 @@ void main() {
       tester,
       find.byKey(const ValueKey('delete-plan-church-plan')),
     );
+    expect(find.text('Delete this plan?'), findsOneWidget);
+    expect(
+      find.text('Church · All day on Sun, Oct 11 will be removed.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('delete-only-day')), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('confirm-keep'))).height,
+      greaterThanOrEqualTo(48),
+    );
+    expect(
+      tester.getSize(find.byKey(const Key('confirm-delete'))).height,
+      greaterThanOrEqualTo(48),
+    );
+
+    // Keep: nothing is deleted.
+    await tapVisible(tester, find.byKey(const Key('confirm-keep')));
     expect(find.text('Delete this plan?'), findsNothing);
+    expect(harness.planRepository.plans.keys, ['church-plan']);
+    expect(find.text('Church · All day'), findsOneWidget);
+    expect(find.text('Plan deleted.'), findsNothing);
+
+    // A tap outside the dialog also keeps the plan.
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('delete-plan-church-plan')),
+    );
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this plan?'), findsNothing);
+    expect(harness.planRepository.plans.keys, ['church-plan']);
+
+    // Delete: the plan goes, with an Undo snackbar that brings it back.
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('delete-plan-church-plan')),
+    );
+    await tapVisible(tester, find.byKey(const Key('confirm-delete')));
     expect(harness.planRepository.plans, isEmpty);
     expect(find.text('Plan deleted.'), findsOneWidget);
     await tapVisible(tester, find.text('Undo'));
     expect(harness.planRepository.plans.keys, ['church-plan']);
     expect(find.text('Church · All day'), findsOneWidget);
+  });
+
+  testWidgets('a plan over several days names its range when asked to delete', (
+    tester,
+  ) async {
+    final harness = Harness(
+      plans: [
+        Plan(
+          id: 'trip',
+          occasionId: 'church',
+          startDate: DateTime(2026, 10, 9),
+          endDate: sunday,
+          period: PlanPeriod.allDay,
+          repeat: PlanRepeat.once,
+          weekdays: const [],
+          createdAt: DateTime(2026, 9, 1),
+        ),
+      ],
+    );
+    await harness.pump(tester);
+    await selectDay(tester, sunday);
+    await tapVisible(tester, find.byKey(const ValueKey('delete-plan-trip')));
+    expect(
+      find.text('Church · All day for Oct 9 – Oct 11 will be removed.'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.byKey(const Key('confirm-delete')));
+    expect(harness.planRepository.plans, isEmpty);
   });
 
   testWidgets('the plan card reads items from the wardrobe and warns before '
@@ -443,5 +647,39 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the delete dialog fits a small screen with enlarged text in '
+      'dark mode', (tester) async {
+    final harness = Harness(
+      plans: [
+        churchPlan(
+          repeat: PlanRepeat.weekly,
+          weekdays: [DateTime.monday, DateTime.wednesday, DateTime.sunday],
+        ),
+      ],
+    );
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await harness.pump(tester, theme: FitCheckTheme.dark);
+    await selectDay(tester, sunday);
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('delete-plan-church-plan')),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('delete-every-day')),
+        matching: find.text('Every Mon, Wed, Sun'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    for (final key in ['confirm-keep', 'delete-only-day', 'delete-every-day']) {
+      final rect = tester.getRect(find.byKey(Key(key)));
+      expect(rect.height, greaterThanOrEqualTo(48), reason: key);
+      expect(rect.left, greaterThanOrEqualTo(0), reason: key);
+      expect(rect.right, lessThanOrEqualTo(360), reason: key);
+    }
   });
 }

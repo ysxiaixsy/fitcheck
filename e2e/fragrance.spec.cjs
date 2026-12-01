@@ -28,6 +28,12 @@ async function scrollToFragrance(page) {
   await expect(page.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
 }
 
+// A dialog title may be exposed as text or as the dialog's accessible name.
+function dialogText(page, text) {
+  return page.locator('flutter-view').getByText(text, { exact: true })
+    .or(page.getByRole('dialog', { name: text, exact: true })).first();
+}
+
 function fragranceCard(page, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return page.getByRole('group', { name: new RegExp(`^Fragrance of the day[\\s\\S]*${escaped}`) });
@@ -77,7 +83,8 @@ test('fragrance collection, weather ranking, chosen scent persistence and deleti
 
   await openScents(page);
   await expect(page.getByRole('button', { name: `${warm}, Warm, Humid`, exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Add fragrance', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Fragrance', exact: true }).click();
   await enterText(page, page.getByRole('textbox', { name: /Fragrance name/ }), 'Cedar evening');
   await enterText(page, page.getByRole('textbox', { name: /Scent notes/ }), 'Dry cedar and sandalwood.');
   await chooseBands(page, 'Cool · below 20°C', 'Dry · below 40%');
@@ -145,8 +152,9 @@ test('fragrance collection, weather ranking, chosen scent persistence and deleti
   await page.mouse.move(359, 0);
   await page.screenshot({ path: 'artifacts/fragrance-detail-dark.png' });
   await page.getByRole('button', { name: 'Delete fragrance', exact: true }).click();
-  await expect(page.locator('flutter-view').getByText('Delete this fragrance from your collection?', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm delete fragrance', exact: true }).click();
+  // Every delete asks first in one shared dialog: Keep or Delete.
+  await expect(dialogText(page, 'Delete this fragrance?')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
   await expect(page.getByRole('button', { name: `${cool}, Cool, Dry`, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await scrollToFragrance(page);

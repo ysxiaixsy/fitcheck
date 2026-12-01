@@ -40,6 +40,17 @@ class MemoryOutfitRepository implements OutfitRepository {
     wearCalls++;
     final plain = SavedOutfit.fromSuggestion(outfit, period: period);
     if (_records[plain.recordId]?.worn == true) return;
+    // The same check as the Firestore repository: each piece fits the
+    // occasion (untagged pieces and Any always do) or is a plan's choice.
+    if (outfit.pieces.any(
+      (item) =>
+          !item.fitsOccasion(outfit.occasion.id) &&
+          !planItemIds.contains(item.id),
+    )) {
+      throw const OutfitFailure(
+        'One of these items changed. Refresh your outfit.',
+      );
+    }
     final record = SavedOutfit(
       date: plain.date,
       topId: plain.topId,

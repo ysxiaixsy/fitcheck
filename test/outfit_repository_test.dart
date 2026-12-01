@@ -186,6 +186,16 @@ void main() {
     );
   });
 
+  test('an Any outfit resolves without Any in the user’s occasions', () {
+    final saved = SavedOutfit.fromMap({...savedData(), 'occasionId': 'any'});
+    final resolved = saved.resolve(
+      items: suggestion().pieces,
+      occasions: Occasion.defaults,
+    )!;
+    expect(resolved.occasion, same(Occasion.any));
+    expect(resolved.occasion.name, 'Any');
+  });
+
   test('capturing a suggestion validates each clothing category', () {
     final original = suggestion();
     expect(
@@ -325,5 +335,42 @@ void main() {
         throwsA(isA<OutfitFailure>()),
       );
     });
+
+    test(
+      'the memory repository wears Any outfits whatever their tags',
+      () async {
+        final repository = MemoryOutfitRepository();
+        addTearDown(repository.dispose);
+        ClothingItem tagged(String id, ClothingCategory category) =>
+            ClothingItem(
+              id: id,
+              name: id,
+              colorName: 'Navy blue',
+              category: category,
+              formality: Formality.casual,
+              occasionIds: const ['church'],
+            );
+        final pieces = (
+          top: tagged('top', ClothingCategory.top),
+          bottom: tagged('bottom', ClothingCategory.bottom),
+          shoes: tagged('shoes', ClothingCategory.shoes),
+        );
+        OutfitSuggestion outfitFor(Occasion occasion) => OutfitSuggestion(
+          date: DateTime(2026, 11, 2),
+          occasion: occasion,
+          top: pieces.top,
+          bottom: pieces.bottom,
+          shoes: pieces.shoes,
+          reason: 'Clean pieces that match: all casual.',
+        );
+        await expectLater(
+          repository.wear(outfitFor(occasion)),
+          throwsA(isA<OutfitFailure>()),
+        );
+        await repository.wear(outfitFor(Occasion.any));
+        expect(repository.records['2026-11-02']!.worn, isTrue);
+        expect(repository.records['2026-11-02']!.occasionId, 'any');
+      },
+    );
   });
 }

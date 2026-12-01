@@ -24,7 +24,8 @@ async function enableSemantics(page) {
 }
 
 async function addItem(page, item) {
-  await page.getByRole('button', { name: 'Add item', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Clothing item', exact: true }).click();
   await enterText(page, page.getByRole('textbox', { name: /Name/ }), item.name);
   await enterText(page, page.getByRole('textbox', { name: /Color/ }), item.color);
   await page.getByRole('button', { name: item.category, exact: true }).click();
@@ -71,6 +72,34 @@ async function asUser(request, email, password) {
   };
 }
 
+// A dialog title may be exposed as text or as the dialog's accessible name.
+function dialogText(page, text) {
+  return page.locator('flutter-view').getByText(text, { exact: true })
+    .or(page.getByRole('dialog', { name: text, exact: true })).first();
+}
+
+// The dialog is drawn after the page, so its button comes last if the
+// page's own button of the same name is still exposed behind the dialog.
+function dialogButton(page, name) {
+  return page.getByRole('button', { name, exact: true }).last();
+}
+
+// With an action, the snackbar message may be exposed as a group rather than text.
+function snackbar(page, message) {
+  return page.locator('flutter-view').getByText(message, { exact: true })
+    .or(page.getByRole('group', { name: message, exact: true }));
+}
+
+// Selecting a day shows its month, so first move from the month of [shown]
+// to the month of [date], then select the day's cell.
+async function selectDay(page, shown, date) {
+  const months = (date.getFullYear() - shown.getFullYear()) * 12 + date.getMonth() - shown.getMonth();
+  for (let i = 0; i < Math.abs(months); i++) {
+    await page.getByRole('button', { name: months < 0 ? 'Previous month' : 'Next month', exact: true }).click();
+  }
+  await page.getByRole('button', { name: new RegExp(`^${cellLabel(date)}(,|$)`) }).first().click();
+}
+
 async function screenshot(page, name) {
   await page.mouse.move(359, 0);
   await page.screenshot({ path: `artifacts/${name}.png` });
@@ -83,7 +112,7 @@ async function setTheme(page, label) {
   await expect(page.getByRole('button', { name: 'Close account', exact: true })).toHaveCount(0);
 }
 
-test('a repeating plan holds its shoes, warns before its day, and can skip one day', async ({ page, request }) => {
+test('a repeating plan holds its shoes, warns before its day, can skip one day, and a deleted plan comes back with Undo', async ({ page, request }) => {
   test.setTimeout(240000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -173,11 +202,13 @@ test('a repeating plan holds its shoes, warns before its day, and can skip one d
   await page.getByRole('button', { name: new RegExp(`^${cellLabel(sunday)}(,|$)`) }).first().click();
   await expect(page.getByRole('group', { name: new RegExp(`^${fullDate(sunday)} School · All day Every Sunday ${notice} `) })).toBeVisible();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await page.getByRole('button', { name: `Only ${shortDate(sunday)}`, exact: true }).click();
-  // With an action, the snackbar message may be exposed as a group rather than text.
+  // A repeating plan's delete dialog: Keep, Only this day, or Every Sunday.
+  await expect(dialogText(page, 'Delete this plan?')).toBeVisible();
+  await expect(dialogButton(page, 'Keep')).toBeVisible();
+  await expect(dialogButton(page, 'Every Sunday')).toBeVisible();
+  await dialogButton(page, `Only ${shortDate(sunday)}`).click();
   const removed = `${shortDate(sunday)} removed from this plan.`;
-  await expect(page.locator('flutter-view').getByText(removed, { exact: true })
-    .or(page.getByRole('group', { name: removed, exact: true }))).toBeVisible();
+  await expect(snackbar(page, removed)).toBeVisible();
   await expect(page.getByRole('button', { name: cellLabel(sunday), exact: true })).toBeVisible();
   await expect.poll(async () => (await user.plans()).find(plan => plan.repeat === 'weekly')?.skipDates)
     .toHaveLength(1);
@@ -185,6 +216,28 @@ test('a repeating plan holds its shoes, warns before its day, and can skip one d
   await expect(page.getByRole('button', { name: `${cellLabel(sunday)}, 1 plan`, exact: true })).toBeVisible();
   await expect.poll(async () => (await user.plans()).find(plan => plan.repeat === 'weekly')?.skipDates)
     .toEqual([]);
+
+  // Delete today's one-time plan: the dialog asks first, Delete removes it,
+  // and Undo brings the plan card back.
+  await selectDay(page, sunday, today);
+  const todayCard = page.getByRole('group', { name: new RegExp(`^${fullDate(today)} School · All day Once`) });
+  await expect(todayCard).toBeVisible();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialogText(page, 'Delete this plan?')).toBeVisible();
+  await expect(dialogText(page, `School · All day on ${shortDate(today)} will be removed.`)).toBeVisible();
+  await dialogButton(page, 'Delete').click();
+  await expect(snackbar(page, 'Plan deleted.')).toBeVisible();
+  await expect(todayCard).toHaveCount(0);
+  // Flutter web may expose the empty day's text only as part of its card's name.
+  await expect(page.locator('flutter-view').getByText('No plan for this day.', { exact: true })
+    .or(page.getByRole('group', { name: /No plan for this day\./ })).first()).toBeVisible();
+  await expect.poll(async () => (await user.plans()).length).toBe(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(todayCard).toBeVisible();
+  await expect.poll(async () => (await user.plans()).length).toBe(2);
+  // Back to Sunday for the dark screenshots.
+  await selectDay(page, today, sunday);
+  await expect(page.getByRole('group', { name: new RegExp(`^${fullDate(sunday)} School · All day Every Sunday ${notice} `) })).toBeVisible();
 
   // Dark screenshots of the same screens.
   await setTheme(page, 'Dark');

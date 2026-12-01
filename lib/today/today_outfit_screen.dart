@@ -186,28 +186,16 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     };
   }
 
+  /// The occasion of a new pick or swap: the active plan's, or [Occasion.any]
+  /// (all clothes, whatever their occasions) without a plan or occasion.
   Occasion _occasion() {
-    final occasions = widget.wardrobe.occasions;
     final plan = _activePlan();
-    if (plan != null) {
-      final planned = resolveOutfitOccasion(
-        occasions: occasions,
-        plannedOccasionId: plan.occasionId,
-      );
-      if (planned != null) return planned;
-    }
-    final savedOccasion = occasions
-        .where((value) => value.id == _saved?.occasionId)
-        .firstOrNull;
-    if (savedOccasion != null) return savedOccasion;
-    final counts = <String, int>{};
-    for (final item in widget.wardrobe.items) {
-      for (final id in item.occasionIds) {
-        counts[id] = (counts[id] ?? 0) + 1;
-      }
-    }
-    return resolveOutfitOccasion(occasions: occasions, useCounts: counts) ??
-        Occasion.defaults.first;
+    if (plan == null) return Occasion.any;
+    return resolveOutfitOccasion(
+          occasions: widget.wardrobe.occasions,
+          plannedOccasionId: plan.occasionId,
+        ) ??
+        Occasion.any;
   }
 
   OutfitSelection _pick({
@@ -226,7 +214,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       fixedItems: fixedItems ?? _fixedItems(plan),
       planName: plan == null
           ? null
-          : occasionName(widget.wardrobe.occasions, plan.occasionId),
+          : planOccasionName(widget.wardrobe.occasions, plan.occasionId),
       planPeriod: plan?.period,
     );
   }
@@ -239,13 +227,15 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     );
     final planIds = _fixedItems(_activePlan()).values.map((item) => item.id);
     final plan = _activePlan();
+    // Without a plan, an earlier pick for a real occasion still shows while
+    // its pieces fit it; a new pick or swap uses Any.
     if (saved != null &&
         (_saved!.worn ||
-            ((plan == null || saved.occasion.id == plan.occasionId) &&
+            ((plan == null || saved.occasion.id == _occasion().id) &&
                 saved.pieces.every(
                   (item) =>
                       item.laundryStatus != LaundryStatus.toWash &&
-                      (item.occasionIds.contains(saved.occasion.id) ||
+                      (item.fitsOccasion(saved.occasion.id) ||
                           planIds.contains(item.id)),
                 )))) {
       return saved;
@@ -434,10 +424,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   }
 
   Future<void> _swapAll(OutfitSuggestion outfit) async {
-    final alternative = _pick(
-      occasion: outfit.occasion,
-      excludeItemIds: outfit.itemIds,
-    );
+    final alternative = _pick(excludeItemIds: outfit.itemIds);
     if (alternative is OutfitSuggestion) {
       final period = _watchedPeriod;
       if (await _save(alternative) && mounted) {
@@ -457,10 +444,11 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
   }
 
   Future<void> _swapOne(OutfitSuggestion outfit, ClothingItem current) async {
+    final occasion = _occasion();
     final candidates = _picker.swapCandidates(
       items: widget.wardrobe.items,
       date: _date,
-      occasion: outfit.occasion,
+      occasion: occasion,
       category: current.category,
       currentItemId: current.id,
       preferredFormality: current.formality,
@@ -469,7 +457,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     final chosen = await showSwapItemSheet(
       context,
       category: current.category,
-      occasion: outfit.occasion,
+      occasion: occasion,
       candidates: candidates,
       currentItemId: current.id,
     );
@@ -484,7 +472,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
       ..add(chosen.id);
     final selection = _pick(
       items: widget.wardrobe.items.where((item) => ids.contains(item.id)),
-      occasion: outfit.occasion,
+      occasion: occasion,
       // Plan items the user kept stay in the outfit even without the occasion.
       fixedItems: {
         for (final entry in _fixedItems(_activePlan()).entries)
@@ -642,9 +630,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
         onAddFragrance: widget.onAddFragrance,
         now: _date,
         planCount: _planCount,
-        occasionName: widget.wardrobe.items.isEmpty
-            ? null
-            : selection.occasion.name,
+        occasion: widget.wardrobe.items.isEmpty ? null : selection.occasion,
         readyCategories: ClothingCategory.values
             .where((value) => !selection.categories.contains(value))
             .toSet(),

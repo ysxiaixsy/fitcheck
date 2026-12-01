@@ -110,6 +110,19 @@ test('outfits require the exact schema, matching date key, and valid field value
   await assertSucceeds(deleteDoc(reference));
 });
 
+test('an outfit picked without an occasion stores any and can be worn', async () => {
+  const owner = env.authenticatedContext(ownerId).firestore();
+  const reference = outfit(owner, '2026-11-05');
+  const anyOutfit = {
+    ...suggestion,
+    date: '2026-11-05',
+    occasionId: 'any',
+    reason: 'Clean pieces that match: all casual.',
+  };
+  await assertSucceeds(setDoc(reference, anyOutfit));
+  await assertSucceeds(updateDoc(reference, wearNow()));
+});
+
 test('recording an outfit as worn prevents reverting, replacing, or deleting it', async () => {
   const owner = env.authenticatedContext(ownerId).firestore();
   const reference = outfit(owner);

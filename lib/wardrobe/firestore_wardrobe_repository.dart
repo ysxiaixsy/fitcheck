@@ -116,6 +116,9 @@ class FirestoreWardrobeRepository implements WardrobeRepository {
     if (trimmed.isEmpty || trimmed.length > 40) {
       throw const WardrobeFailure('Use an occasion name up to 40 characters.');
     }
+    if (Occasion.isReservedName(trimmed)) {
+      throw const WardrobeFailure(reservedOccasionMessage);
+    }
     final id = Uri.encodeComponent(trimmed.toLowerCase());
     final defaultMatch = Occasion.defaults.where(
       (occasion) => occasion.name.toLowerCase() == trimmed.toLowerCase(),

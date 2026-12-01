@@ -113,6 +113,18 @@ void main() {
       expect(both.matches(dirty), isFalse);
     });
 
+    test('an item without occasions matches every occasion filter', () {
+      final untagged = clothing('untagged', occasions: []);
+      expect(
+        const WardrobeFilter(occasionIds: {'church'}).matches(untagged),
+        isTrue,
+      );
+      expect(
+        const WardrobeFilter(occasionIds: {'work'}).matches(untagged),
+        isTrue,
+      );
+    });
+
     test('counts selected values and compares by value', () {
       const filter = WardrobeFilter(
         laundry: {LaundryStatus.clean, LaundryStatus.worn},
