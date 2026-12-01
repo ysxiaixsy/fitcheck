@@ -4,6 +4,7 @@ import 'package:fitcheck/planner/plan_schedule.dart';
 import 'package:fitcheck/planner/plan_store.dart';
 import 'package:fitcheck/theme/fitcheck_theme.dart';
 import 'package:fitcheck/today/today_outfit_screen.dart';
+import 'package:fitcheck/today/wear_bar.dart';
 import 'package:fitcheck/wardrobe/wardrobe_models.dart';
 import 'package:fitcheck/wardrobe/wardrobe_store.dart';
 import 'package:flutter/material.dart';
@@ -73,6 +74,9 @@ class Harness {
   late final PlanStore plans;
   int viewToWash = 0;
 
+  /// Today's Wear this bar, shown like the app shell shows it.
+  final wearBar = WearBarSlot();
+
   Future<void> pump(WidgetTester tester, DateTime now) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -81,6 +85,7 @@ class Harness {
     addTearDown(() {
       wardrobe.dispose();
       plans.dispose();
+      wearBar.dispose();
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -94,7 +99,9 @@ class Harness {
             onAddClothes: () {},
             onAddFragrance: () {},
             onViewToWash: () => viewToWash++,
+            wearBar: wearBar,
           ),
+          bottomNavigationBar: WearBarHost(slot: wearBar),
         ),
       ),
     );

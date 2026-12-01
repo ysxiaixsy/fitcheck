@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import 'outfit_card.dart';
 import 'outfit_sheets.dart';
 import 'today_screen.dart';
+import 'wear_bar.dart';
 import 'week_strip.dart';
 
 class TodayOutfitScreen extends StatefulWidget {
@@ -32,6 +33,7 @@ class TodayOutfitScreen extends StatefulWidget {
     this.showFragranceInEmpty = false,
     this.plans,
     this.onViewToWash,
+    required this.wearBar,
   });
   final WardrobeStore wardrobe;
   final OutfitRepository outfits;
@@ -46,6 +48,10 @@ class TodayOutfitScreen extends StatefulWidget {
 
   /// Opens the Wardrobe from the laundry notice's View button.
   final VoidCallback? onViewToWash;
+
+  /// Where Today publishes its pinned Wear this bar; the app shell shows it
+  /// above the nav bar with a [WearBarHost].
+  final WearBarSlot wearBar;
   @override
   State<TodayOutfitScreen> createState() => _TodayOutfitScreenState();
 }
@@ -370,7 +376,7 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     }
   }
 
-  /// The card's Undo wear and the snackbar's Undo: errors show on the card.
+  /// The bar's Undo wear and the snackbar's Undo: errors show on the card.
   Future<void> _undoWearFromCard() async {
     try {
       await _undoWear();
@@ -406,6 +412,24 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     if (await _save(previous) && mounted) {
       showSaved(context, 'Previous outfit restored.');
     }
+  }
+
+  /// The outfit Today shows now; the Wear this bar wears it.
+  OutfitSuggestion? _shownOutfit;
+
+  void _wearShown() {
+    final outfit = _shownOutfit;
+    if (outfit != null) _wearFromCard(outfit);
+  }
+
+  /// Shows [state] in the shell's bar slot after this frame (a slot listener
+  /// can't rebuild during Today's build). Null hides the bar.
+  void _publishBar(WearBarState? state) {
+    final slot = widget.wearBar;
+    if (slot.value == state) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.wearBar == slot) slot.value = state;
+    });
   }
 
   Future<void> _wearFromCard(OutfitSuggestion outfit) async {
@@ -588,8 +612,19 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     ];
   }
 
+  /// Set by [_content] when Today shows an outfit; null hides the bar.
+  WearBarState? _barState;
+
   @override
   Widget build(BuildContext context) {
+    _barState = null;
+    _shownOutfit = null;
+    final content = _content(context);
+    _publishBar(_barState);
+    return content;
+  }
+
+  Widget _content(BuildContext context) {
     if (_waiting ||
         widget.wardrobe.loading ||
         (widget.plans?.loading ?? false)) {
@@ -639,6 +674,13 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
     }
     final outfit = selection as OutfitSuggestion;
     final worn = _saved?.worn ?? false;
+    _shownOutfit = outfit;
+    _barState = WearBarState(
+      busy: _busy,
+      worn: worn,
+      onWear: _wearShown,
+      onUndoWear: _undoWearFromCard,
+    );
     final dayPlans = _dayPlans();
     final planError = widget.plans?.error;
     return SingleChildScrollView(
@@ -696,8 +738,6 @@ class _TodayOutfitScreenState extends State<TodayOutfitScreen>
             busy: _busy,
             worn: worn,
             error: _actionError,
-            onWear: worn ? null : () => _wearFromCard(outfit),
-            onUndoWear: worn ? _undoWearFromCard : null,
             onSwapAll: worn ? null : () => _swapAll(outfit),
             onSwapItem: worn ? null : (item) => _swapOne(outfit, item),
             onViewOutfit: () => _view(outfit),

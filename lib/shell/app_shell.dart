@@ -5,6 +5,7 @@ import '../settings/app_preferences.dart';
 import '../theme/fitcheck_theme.dart';
 import '../widgets/common.dart';
 import '../today/today_outfit_screen.dart';
+import '../today/wear_bar.dart';
 import '../outfits/outfit_repository.dart';
 import '../outfits/firestore_outfit_repository.dart';
 import '../wardrobe/wardrobe_screen.dart';
@@ -59,6 +60,7 @@ class _AppShellState extends State<AppShell> {
   late final WeatherStore _weather;
   late final WeatherService _weatherService;
   final _wardrobeView = WardrobeView();
+  final _wearBar = WearBarSlot();
   @override
   void initState() {
     super.initState();
@@ -99,6 +101,7 @@ class _AppShellState extends State<AppShell> {
     _weather.dispose();
     _weatherService.close();
     _wardrobeView.dispose();
+    _wearBar.dispose();
     super.dispose();
   }
 
@@ -149,6 +152,7 @@ class _AppShellState extends State<AppShell> {
           plannedFragranceId: plan?.fragranceId,
         ),
         onViewToWash: showWardrobeToWash,
+        wearBar: _wearBar,
       ),
       WardrobeScreen(
         view: _wardrobeView,
@@ -229,80 +233,97 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
       // In the Scaffold's slot, floating snackbars appear above the nav bar
-      // instead of covering it.
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          color: c.surface,
-          border: Border(top: BorderSide(color: c.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AppSize.contentWidth),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.sm,
-                  AppSpace.sm,
-                  AppSpace.sm,
-                  AppSpace.sm,
-                ),
-                child: Row(
-                  children: List.generate(labels.length, (i) {
-                    final selected = _index == i;
-                    return Expanded(
-                      child: Semantics(
-                        selected: selected,
-                        button: true,
-                        label: labels[i],
-                        child: ExcludeSemantics(
-                          child: InkWell(
-                            key: Key('nav-${labels[i].toLowerCase()}'),
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                            onTap: () => setState(() => _index = i),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpace.xs,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: AppSize.navPillWidth,
-                                    height: AppSize.navPillHeight,
-                                    decoration: BoxDecoration(
-                                      color: selected ? c.accentSubtle : null,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.full,
+      // and Today's Wear this bar instead of covering them.
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_index == 0) WearBarHost(slot: _wearBar),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: c.surface,
+              border: Border(top: BorderSide(color: c.border)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSize.contentWidth,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.sm,
+                      AppSpace.sm,
+                      AppSpace.sm,
+                      AppSpace.sm,
+                    ),
+                    child: Row(
+                      children: List.generate(labels.length, (i) {
+                        final selected = _index == i;
+                        return Expanded(
+                          child: Semantics(
+                            selected: selected,
+                            button: true,
+                            label: labels[i],
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                key: Key('nav-${labels[i].toLowerCase()}'),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.lg,
+                                ),
+                                onTap: () => setState(() => _index = i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpace.xs,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: AppSize.navPillWidth,
+                                        height: AppSize.navPillHeight,
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? c.accentSubtle
+                                              : null,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.full,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: AppSvg(
+                                          icons[i],
+                                          color: selected
+                                              ? c.primary
+                                              : c.secondary,
+                                        ),
                                       ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: AppSvg(
-                                      icons[i],
-                                      color: selected ? c.primary : c.secondary,
-                                    ),
+                                      const SizedBox(height: AppSpace.xs),
+                                      Text(
+                                        labels[i],
+                                        style: text.labelSmall?.copyWith(
+                                          color: selected
+                                              ? c.primary
+                                              : c.secondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: AppSpace.xs),
-                                  Text(
-                                    labels[i],
-                                    style: text.labelSmall?.copyWith(
-                                      color: selected ? c.primary : c.secondary,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    );
-                  }),
+                        );
+                      }),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

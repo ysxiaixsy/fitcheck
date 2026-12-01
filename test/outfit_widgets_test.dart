@@ -91,7 +91,6 @@ void main() {
               padding: const EdgeInsets.all(AppSpace.lg),
               child: OutfitCard(
                 outfit: suggestion,
-                onWear: () => actions.add('wear'),
                 onSwapAll: () => actions.add('all'),
                 onSwapItem: (item) => actions.add(item.id),
                 onViewOutfit: () => actions.add('view'),
@@ -111,8 +110,7 @@ void main() {
       await tester.ensureVisible(find.text('Swap all'));
       await tester.tap(find.text('Swap all'));
       await tester.tap(find.text('View outfit'));
-      await tester.tap(find.text('Wear this'));
-      expect(actions, ['top', 'all', 'view', 'wear']);
+      expect(actions, ['top', 'all', 'view']);
       expect(
         tester.getSize(find.byKey(const ValueKey('outfit-item-top'))).height,
         greaterThanOrEqualTo(AppSize.touch),
@@ -263,9 +261,7 @@ void main() {
     },
   );
 
-  testWidgets('busy and worn cards prevent another wear or swap', (
-    tester,
-  ) async {
+  testWidgets('busy and worn cards prevent another swap', (tester) async {
     viewport(tester);
     var changes = 0;
     var views = 0;
@@ -278,7 +274,6 @@ void main() {
                 outfit: suggestion,
                 busy: !worn,
                 worn: worn,
-                onWear: () => changes++,
                 onSwapAll: () => changes++,
                 onSwapItem: (_) => changes++,
                 onViewOutfit: () => views++,
@@ -290,7 +285,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('outfit-item-top')));
       await tester.tap(find.text('Swap all'));
-      await tester.tap(find.text(worn ? 'Worn today' : 'Saving outfit…'));
       await tester.tap(find.text('View outfit'));
       expect(changes, 0);
       expect(views, worn ? 2 : 1);
@@ -404,7 +398,6 @@ void main() {
               padding: const EdgeInsets.all(AppSpace.lg),
               child: OutfitCard(
                 outfit: suggestion,
-                onWear: () {},
                 onSwapAll: () {},
                 onSwapItem: (_) {},
                 onViewOutfit: () {},
