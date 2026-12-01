@@ -217,7 +217,7 @@ class _FragranceDetailScreen extends StatefulWidget {
 
 class _FragranceDetailScreenState extends State<_FragranceDetailScreen> {
   late Stream<List<Fragrance>> _stream;
-  bool _confirming = false, _deleting = false;
+  bool _deleting = false;
   String? _error;
 
   @override
@@ -226,8 +226,14 @@ class _FragranceDetailScreenState extends State<_FragranceDetailScreen> {
     _stream = widget.repository.watchAll();
   }
 
-  Future<void> _delete() async {
+  Future<void> _delete(Fragrance item) async {
     if (_deleting) return;
+    final confirmed = await confirmDelete(
+      context,
+      title: 'Delete this fragrance?',
+      message: '${item.name} will be removed from your collection.',
+    );
+    if (!confirmed || !mounted || _deleting) return;
     setState(() {
       _deleting = true;
       _error = null;
@@ -344,52 +350,29 @@ class _FragranceDetailScreenState extends State<_FragranceDetailScreen> {
                               InlineMessage(_error!, isError: true),
                               const SizedBox(height: AppSpace.sm),
                             ],
-                            if (_confirming) ...[
-                              Text(
-                                'Delete this fragrance from your collection?',
-                                style: text.bodyMedium,
-                              ),
-                              const SizedBox(height: AppSpace.sm),
-                              OutlinedButton(
-                                onPressed: _deleting ? null : _delete,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: colors.danger,
-                                  side: BorderSide(color: colors.danger),
-                                ),
-                                child: Text(
-                                  _deleting
-                                      ? 'Deleting fragrance…'
-                                      : 'Confirm delete fragrance',
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _deleting
-                                    ? null
-                                    : () => setState(() => _confirming = false),
-                                child: const Text('Keep fragrance'),
-                              ),
-                            ] else ...[
-                              FilledButton(
-                                onPressed: _deleting
-                                    ? null
-                                    : () => Navigator.push<Fragrance>(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => FragranceFormScreen(
-                                            repository: widget.repository,
-                                            fragrance: item,
-                                          ),
+                            FilledButton(
+                              onPressed: _deleting
+                                  ? null
+                                  : () => Navigator.push<Fragrance>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => FragranceFormScreen(
+                                          repository: widget.repository,
+                                          fragrance: item,
                                         ),
                                       ),
-                                child: const Text('Edit fragrance'),
+                                    ),
+                              child: const Text('Edit fragrance'),
+                            ),
+                            TextButton(
+                              key: const Key('delete-fragrance'),
+                              onPressed: _deleting ? null : () => _delete(item),
+                              child: Text(
+                                _deleting
+                                    ? 'Deleting fragrance…'
+                                    : 'Delete fragrance',
                               ),
-                              TextButton(
-                                onPressed: _deleting
-                                    ? null
-                                    : () => setState(() => _confirming = true),
-                                child: const Text('Delete fragrance'),
-                              ),
-                            ],
+                            ),
                           ],
                         ),
                       ),
